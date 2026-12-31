@@ -1,30 +1,29 @@
 name: Build Mech Arena GBA
 
 'on':
-push:
-branches: [main]
-workflow_dispatch:
+  push:
+    branches: [main]
+  workflow_dispatch:
 
 jobs:
-build:
-runs-on: ubuntu-latest
-container:
-image: devkitpro/devkitarm:latest
-steps:
-- uses: actions/checkout@v4
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkitarm:latest
 
-  - name: Build GBA ROM
-    run: |
-      export PATH="/opt/devkitpro/devkitARM/bin:/opt/devkitpro/tools/bin:$PATH"
-      command -v arm-none-eabi-gcc
-      command -v arm-none-eabi-objcopy
-      command -v gbafix
-      arm-none-eabi-gcc -mthumb-interwork -mthumb -O2 -Wall -Wextra -Werror -ffreestanding -fno-builtin -specs=gba.specs main.c -o game.elf
-      arm-none-eabi-objcopy -O binary game.elf game.gba
-      gbafix game.gba
+    steps:
+      - name: Download source
+        uses: actions/checkout@v4
 
-  - name: Upload ROM
-    uses: actions/upload-artifact@v4
-    with:
-      name: Mech-Arena-GBA
-      path: game.gba
+      - name: Build GBA ROM
+        run: |
+          export PATH="/opt/devkitpro/devkitARM/bin:/opt/devkitpro/tools/bin:$PATH"
+          arm-none-eabi-gcc -mthumb-interwork -mthumb -O2 -Wall -Wextra -Werror -ffreestanding -fno-builtin -specs=gba.specs main.c -o game.elf
+          arm-none-eabi-objcopy -O binary game.elf game.gba
+          gbafix game.gba
+
+      - name: Upload ROM
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mech-Arena-GBA
+          path: game.gba
