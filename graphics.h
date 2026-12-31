@@ -1,4 +1,3 @@
-
 #ifndef GRAPHICS_H
 #define GRAPHICS_H
 
@@ -7,10 +6,10 @@
 #include <stdbool.h>
 
 /* =========================================
-   MECH ARENA 3DS - GRAPHICS HEADER
+   MECH ARENA 3DS
+   GRAPHICS HEADER
    ========================================= */
 
-/* 3D camera */
 typedef struct {
     float x;
     float y;
@@ -23,46 +22,38 @@ typedef struct {
     float fieldOfView;
 } Camera3D;
 
-/* 3D mech model */
 typedef struct {
     float x;
     float y;
     float z;
 
     float rotation;
-
     float scale;
-
     float health;
 
     int modelType;
 } MechModel;
 
-/* Arena */
 typedef struct {
     float width;
     float depth;
     float height;
 } Arena3D;
 
-/* Graphics initialization */
+/* Graphics lifecycle */
 bool graphicsInit(void);
-
-/* Graphics shutdown */
 void graphicsExit(void);
 
-/* Camera controls */
+/* Camera */
 void cameraInit(Camera3D *camera);
-void cameraUpdate(Camera3D *camera, const MechModel *player);
+void cameraUpdate(Camera3D *camera,
+                  const MechModel *player);
 
-/* Arena rendering */
-void graphicsDrawArena(const Arena3D *arena);
-
-/* Robot rendering */
-void graphicsDrawMech(const MechModel *mech);
-
-/* Complete 3D frame */
+/* Rendering */
 void graphicsBeginFrame(void);
 void graphicsEndFrame(void);
+
+void graphicsDrawArena(const Arena3D *arena);
+void graphicsDrawMech(const MechModel *mech);
 
 #endif
