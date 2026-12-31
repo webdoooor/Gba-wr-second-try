@@ -1,208 +1,69 @@
 
-name: MechArena3DS - Advanced Build System
+TARGET      := MechArena3DS
+BUILD       := build
 
-'on':
-  push:
-    branches:
-      - main
+DEVKITPRO   ?= /opt/devkitpro
+DEVKITARM   ?= $(DEVKITPRO)/devkitARM
+CTRULIB     := $(DEVKITPRO)/libctru
 
-  workflow_dispatch:
+TOOLCHAIN   := $(DEVKITARM)/bin/arm-none-eabi-
 
-permissions:
-  contents: read
+CC          := $(TOOLCHAIN)gcc
+OBJCOPY     := $(TOOLCHAIN)objcopy
+3DSXTOOL    := $(DEVKITPRO)/tools/bin/3dsxtool
+PICASSO     := $(DEVKITPRO)/tools/bin/picasso
 
-jobs:
-  build:
-    name: Build MechArena3DS
-    runs-on: ubuntu-latest
+ARCH        := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
 
-    container:
-      image: devkitpro/devkitarm:latest
+CFLAGS      := -g -Wall -O2
+CFLAGS      += -mword-relocations -ffunction-sections
+CFLAGS      += $(ARCH) -D__3DS__
+CFLAGS      += -I$(CTRULIB)/include
 
-    defaults:
-      run:
-        shell: bash
+LDFLAGS     := -specs=3dsx.specs -g $(ARCH)
+LDFLAGS     += -L$(CTRULIB)/lib
+LDFLAGS     += -Wl,-Map,$(TARGET).map
 
-    steps:
+# Citro3D must be processed before its dependencies.
+LIBS        := -Wl,--start-group
+LIBS        += -lcitro3d -lctru -lm
+LIBS        += -Wl,--end-group
 
-      # =====================================
-      # STEP 1 - CHECKOUT PROJECT
-      # =====================================
+OFILES      := $(BUILD)/main.o \
+               $(BUILD)/graphics.o \
+               $(BUILD)/vshader_shbin.o
 
-      - name: Checkout Repository
-        uses: actions/checkout@v4
+.PHONY: all clean
 
-      # =====================================
-      # STEP 2 - CONFIGURE ENVIRONMENT
-      # =====================================
+all: $(TARGET).3dsx
 
-      - name: Configure devkitPro
-        run: |
-          echo "Configuring Nintendo 3DS development environment"
+$(BUILD):
+	mkdir -p $(BUILD)
 
-          export DEVKITPRO=/opt/devkitpro
-          export DEVKITARM=$DEVKITPRO/devkitARM
+$(BUILD)/main.o: main.c graphics.h | $(BUILD)
+	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
-          echo "DEVKITPRO=$DEVKITPRO" >> "$GITHUB_ENV"
-          echo "DEVKITARM=$DEVKITARM" >> "$GITHUB_ENV"
-          echo "$DEVKITPRO/tools/bin" >> "$GITHUB_PATH"
-          echo "$DEVKITARM/bin" >> "$GITHUB_PATH"
+$(BUILD)/graphics.o: graphics.c graphics.h | $(BUILD)
+	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
-      # =====================================
-      # STEP 3 - DISPLAY ENVIRONMENT
-      # =====================================
+$(BUILD)/vshader.shbin: vshader.v.pica | $(BUILD)
+	$(PICASSO) -o $@ $<
 
-      - name: Display Build Information
-        run: |
-          echo "======================================"
-          echo "          MECH ARENA 3DS"
-          echo "         ADVANCED BUILD"
-          echo "======================================"
+$(BUILD)/vshader_shbin.o: $(BUILD)/vshader.shbin
+	cd $(BUILD) && $(OBJCOPY) \
+		-I binary \
+		-O elf32-littlearm \
+		-B arm \
+		--rename-section .data=.rodata,alloc,load,readonly,data,contents \
+		vshader.shbin vshader_shbin.o
 
-          echo "Operating system: Linux"
-          echo "Target: Nintendo 3DS"
-          echo "Architecture: ARM11"
-          echo "Graphics: Citro3D"
-          echo "Project: MechArena3DS"
+$(TARGET).elf: $(OFILES)
+	$(CC) $(LDFLAGS) $^ $(LIBS) -o $@
 
-          echo "======================================"
+$(TARGET).3dsx: $(TARGET).elf
+	$(3DSXTOOL) $< $@
 
-      # =====================================
-      # STEP 4 - VERIFY TOOLCHAIN
-      # =====================================
+clean:
+	rm -rf $(BUILD) $(TARGET).elf $(TARGET).3dsx $(TARGET).map
 
-      - name: Verify Development Tools
-        run: |
-          set -e
-
-          echo "Checking ARM compiler..."
-          command -v arm-none-eabi-gcc
-          arm-none-eabi-gcc --version
-
-          echo "Checking Make..."
-          command -v make
-          make --version
-
-          echo "Checking Picasso..."
-          command -v picasso
-
-          echo "Checking 3DSX tool..."
-          command -v 3dsxtool
-
-          echo "Development tool checks completed."
-
-      # =====================================
-      # STEP 5 - VERIFY PROJECT FILES
-      # =====================================
-
-      - name: Verify Project Structure
-        run: |
-          set -e
-
-          echo "Checking project files..."
-
-          test -f main.c
-          test -f graphics.c
-          test -f graphics.h
-          test -f vshader.v.pica
-          test -f Makefile
-
-          echo "All required project files found."
-
-          echo "Project contents:"
-          find . -maxdepth 2 -type f | sort
-
-      # =====================================
-      # STEP 6 - CLEAN BUILD
-      # =====================================
-
-      - name: Clean Previous Build
-        run: |
-          echo "Removing previous build output..."
-          make clean
-
-          echo "Clean completed."
-
-      # =====================================
-      # STEP 7 - COMPILE GAME
-      # =====================================
-
-      - name: Compile MechArena3DS
-        run: |
-          set -e
-
-          echo "Starting compilation..."
-          make
-
-          echo "Compilation command completed."
-
-      # =====================================
-      # STEP 8 - VERIFY EXECUTABLE
-      # =====================================
-
-      - name: Verify 3DSX Output
-        run: |
-          set -e
-
-          if [ ! -f MechArena3DS.3dsx ]; then
-            echo "ERROR: 3DSX output was not created."
-            exit 1
-          fi
-
-          echo "3DSX executable successfully created."
-
-          ls -lh MechArena3DS.3dsx
-
-      # =====================================
-      # STEP 9 - VERIFY ELF OUTPUT
-      # =====================================
-
-      - name: Verify ELF Output
-        run: |
-          set -e
-
-          if [ -f MechArena3DS.elf ]; then
-            echo "ELF executable found."
-            ls -lh MechArena3DS.elf
-          else
-            echo "ERROR: ELF executable missing."
-            exit 1
-          fi
-
-      # =====================================
-      # STEP 10 - BUILD SUMMARY
-      # =====================================
-
-      - name: Generate Build Summary
-        if: always()
-        run: |
-          echo "# MechArena3DS Build Report" >> "$GITHUB_STEP_SUMMARY"
-
-          echo "" >> "$GITHUB_STEP_SUMMARY"
-
-          echo "Target: Nintendo 3DS" >> "$GITHUB_STEP_SUMMARY"
-
-          echo "Graphics: Citro3D" >> "$GITHUB_STEP_SUMMARY"
-
-          echo "Build system: GitHub Actions" >> "$GITHUB_STEP_SUMMARY"
-
-          echo "Repository branch: $GITHUB_REF_NAME" >> "$GITHUB_STEP_SUMMARY"
-
-          echo "" >> "$GITHUB_STEP_SUMMARY"
-
-          echo "Build job finished." >> "$GITHUB_STEP_SUMMARY"
-
-      # =====================================
-      # STEP 11 - UPLOAD GAME
-      # =====================================
-
-      - name: Upload MechArena3DS
-        uses: actions/upload-artifact@v4
-        if: success()
-        with:
-          name: MechArena3DS
-          path: |
-            MechArena3DS.3dsx
-            MechArena3DS.elf
-          if-no-files-found: error
-          retention-days: 30
+-include $(BUILD)/*.d
