@@ -1,4 +1,3 @@
-
 TARGET      := MechArena3DS
 BUILD       := build
 
@@ -35,7 +34,7 @@ all: $(TARGET).3dsx
 $(BUILD):
 	mkdir -p $(BUILD)
 
-$(BUILD)/main.o: main.c | $(BUILD)
+$(BUILD)/main.o: main.c graphics.h | $(BUILD)
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
 $(BUILD)/graphics.o: graphics.c graphics.h | $(BUILD)
