@@ -5,19 +5,47 @@
 
 /* =========================================
    MECH ARENA 3DS
-   GRAPHICS ENGINE FOUNDATION
+   SHADER-READY GRAPHICS ENGINE
    ========================================= */
 
 static C3D_RenderTarget *topTarget;
 static C3D_Mtx projection;
 
+extern const unsigned char _binary_vshader_shbin_start[];
+extern const unsigned char _binary_vshader_shbin_end[];
+
+static DVLB_s *vertexShader = NULL;
+static shaderProgram_s shaderProgram;
+static bool shaderLoaded = false;
+
 /* =========================================
-   GRAPHICS INITIALIZATION
+   INITIALIZATION
    ========================================= */
 
 bool graphicsInit(void)
 {
-    C3D_Init(C3D_DEFAULT_CMDBUF_SIZE);
+    if (!C3D_Init(C3D_DEFAULT_CMDBUF_SIZE))
+        return false;
+
+    vertexShader = DVLB_ParseFile(
+        (u32 *)_binary_vshader_shbin_start,
+        (u32)(_binary_vshader_shbin_end -
+              _binary_vshader_shbin_start)
+    );
+
+    if (!vertexShader) {
+        C3D_Fini();
+        return false;
+    }
+
+    shaderProgramInit(&shaderProgram);
+
+    shaderProgramSetVsh(
+        &shaderProgram,
+        &vertexShader->DVLE[0]
+    );
+
+    shaderLoaded = true;
 
     topTarget = C3D_RenderTargetCreate(
         240,
@@ -27,7 +55,7 @@ bool graphicsInit(void)
     );
 
     if (!topTarget) {
-        C3D_Fini();
+        graphicsExit();
         return false;
     }
 
@@ -64,6 +92,16 @@ void graphicsExit(void)
     if (topTarget) {
         C3D_RenderTargetDelete(topTarget);
         topTarget = NULL;
+    }
+
+    if (shaderLoaded) {
+        shaderProgramFree(&shaderProgram);
+        shaderLoaded = false;
+    }
+
+    if (vertexShader) {
+        DVLB_Free(vertexShader);
+        vertexShader = NULL;
     }
 
     C3D_Fini();
@@ -105,14 +143,10 @@ void cameraUpdate(Camera3D *camera, const MechModel *player)
 
 void graphicsDrawArena(const Arena3D *arena)
 {
-    if (!arena)
+    if (!arena || !shaderLoaded)
         return;
 
-    /*
-       Arena geometry will be drawn here
-       using a custom Citro3D vertex buffer
-       and shader.
-    */
+    /* Arena geometry will be added next. */
 }
 
 /* =========================================
@@ -121,20 +155,10 @@ void graphicsDrawArena(const Arena3D *arena)
 
 void graphicsDrawMech(const MechModel *mech)
 {
-    if (!mech)
+    if (!mech || !shaderLoaded)
         return;
 
-    /*
-       Mech geometry will be drawn here
-       using custom 3D mesh data.
-
-       Planned components:
-       - Armored chassis
-       - Mechanical legs
-       - Weapon mounts
-       - Armor plates
-       - Moving components
-    */
+    /* Custom mech geometry will be added next. */
 }
 
 /* =========================================
@@ -143,6 +167,9 @@ void graphicsDrawMech(const MechModel *mech)
 
 void graphicsBeginFrame(void)
 {
+    if (!topTarget)
+        return;
+
     C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
 
     C3D_RenderTargetClear(
