@@ -1,38 +1,31 @@
-
 name: Build MechArena3DS
 
 on:
-  push:
-    branches: [main]
-  workflow_dispatch:
+push:
+branches: [main]
+workflow_dispatch:
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
+build:
+runs-on: ubuntu-latest
+container:
+image: devkitpro/devkitarm:latest
 
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+steps:
+  - name: Checkout
+    uses: actions/checkout@v4
 
-      - name: Install devkitPro
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y curl
-          curl -fsSL https://apt.devkitpro.org/install-devkitpro-pacman | sudo bash
-          sudo dkp-pacman -Syu --noconfirm
-          sudo dkp-pacman -S --noconfirm 3ds-dev
+  - name: Build Nintendo 3DS game
+    shell: bash
+    run: |
+      export DEVKITPRO=/opt/devkitpro
+      export DEVKITARM=$DEVKITPRO/devkitARM
+      export PATH="$DEVKITPRO/tools/bin:$DEVKITARM/bin:$PATH"
+      make clean
+      make
 
-      - name: Build
-        shell: bash
-        run: |
-          export DEVKITPRO=/opt/devkitpro
-          export DEVKITARM=$DEVKITPRO/devkitARM
-          export PATH="$DEVKITPRO/tools/bin:$DEVKITARM/bin:$PATH"
-          make clean
-          make
-
-      - name: Upload game
-        uses: actions/upload-artifact@v4
-        with:
-          name: MechArena3DS
-          path: MechArena3DS.3dsx
+  - name: Upload game
+    uses: actions/upload-artifact@v4
+    with:
+      name: MechArena3DS
+      path: MechArena3DS.3dsx
