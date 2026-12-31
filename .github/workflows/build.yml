@@ -11,17 +11,18 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Install devkitPro
-        uses: devkitPro/setup-devkitpro@v1
-        with:
-          packages: |
-            3ds-dev
-            3ds-cmake
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl
+          curl -fsSL https://apt.devkitpro.org/install-devkitpro-pacman | sudo bash
+          sudo dkp-pacman -Syu --noconfirm
+          sudo dkp-pacman -S --noconfirm 3ds-dev
 
-      - name: Build Nintendo 3DS project
+      - name: Build
         shell: bash
         run: |
           export DEVKITPRO=/opt/devkitpro
@@ -30,7 +31,7 @@ jobs:
           make clean
           make
 
-      - name: Upload 3DSX
+      - name: Upload game
         uses: actions/upload-artifact@v4
         with:
           name: MechArena3DS
