@@ -1,10 +1,9 @@
 
 name: Build Mech Arena GBA
 
-on:
+'on':
   push:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
 
 jobs:
@@ -14,22 +13,17 @@ jobs:
       image: devkitpro/devkitarm:latest
 
     steps:
-      - name: Download source
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
       - name: Build GBA ROM
         run: |
           export PATH="/opt/devkitpro/devkitARM/bin:/opt/devkitpro/tools/bin:$PATH"
-          make
-
-      - name: Find ROM
-        run: |
-          echo "Searching for GBA ROM..."
-          find . -type f -name "*.gba"
+          arm-none-eabi-gcc -mthumb-interwork -mthumb -O2 -Wall -Wextra -ffreestanding -fno-builtin -specs=gba.specs main.c -o game.elf
+          arm-none-eabi-objcopy -O binary game.elf game.gba
+          gbafix game.gba
 
       - name: Upload ROM
         uses: actions/upload-artifact@v4
         with:
           name: Mech-Arena-GBA
-          path: "**/*.gba"
-          if-no-files-found: error
+          path: game.gba
