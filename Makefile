@@ -6,20 +6,20 @@ DEVKITPRO   ?= /opt/devkitpro
 DEVKITARM   ?= $(DEVKITPRO)/devkitARM
 CTRULIB     := $(DEVKITPRO)/libctru
 
-TOOLCHAIN   := $(DEVKITARM)/bin/arm-none-eabi-
-
-CC          := $(TOOLCHAIN)gcc
+CC          := $(DEVKITARM)/bin/arm-none-eabi-gcc
 3DSXTOOL    := $(DEVKITPRO)/tools/bin/3dsxtool
 
 ARCH        := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
 
-CFLAGS      := -g -Wall -O2 -mword-relocations
-CFLAGS      += -ffunction-sections $(ARCH)
+CFLAGS      := -g -Wall -O2
+CFLAGS      += -mword-relocations -ffunction-sections
+CFLAGS      += $(ARCH)
 CFLAGS      += -D__3DS__
 CFLAGS      += -I$(CTRULIB)/include
 
 LDFLAGS     := -specs=3dsx.specs -g $(ARCH)
 LDFLAGS     += -L$(CTRULIB)/lib
+LDFLAGS     += -Wl,-Map,$(TARGET).map
 
 LIBS        := -lctru -lm
 
@@ -43,6 +43,6 @@ $(TARGET).3dsx: $(TARGET).elf
 	$(3DSXTOOL) $< $@
 
 clean:
-	rm -rf $(BUILD) $(TARGET).elf $(TARGET).3dsx
+	rm -rf $(BUILD) $(TARGET).elf $(TARGET).3dsx $(TARGET).map
 
 -include $(BUILD)/*.d
