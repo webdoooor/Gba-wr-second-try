@@ -3,11 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdbool.h>
-
-/* =========================================
-   MECH ARENA 3DS
-   Main Game Controller
-   ========================================= */
+#include "graphics.h"
 
 typedef enum {
     SCREEN_HANGAR,
@@ -20,241 +16,172 @@ typedef struct {
     int health;
     int speed;
     int damage;
-    int abilityCooldown;
     const char *ability;
 } Robot;
 
-/* =========================================
-   ROBOT ROSTER
-   ========================================= */
-
 static const Robot robots[] = {
-    {"IRONCLAD", 120, 5, 25, 8, "FORTRESS"},
-    {"SCORPION", 90,  9, 30, 6, "AMBUSH"},
-    {"BASTION", 150, 3, 20, 10, "SHIELD"},
-    {"RAVAGER", 110, 7, 35, 7, "BERSERK"},
-    {"TITAN-X", 180, 2, 40, 12, "OVERLOAD"}
+    {"IRONCLAD", 120, 5, 25, "FORTRESS"},
+    {"SCORPION", 90, 9, 30, "AMBUSH"},
+    {"BASTION", 150, 3, 20, "SHIELD"},
+    {"RAVAGER", 110, 7, 35, "BERSERK"},
+    {"TITAN-X", 180, 2, 40, "OVERLOAD"}
 };
 
-#define ROBOT_COUNT (sizeof(robots) / sizeof(robots[0]))
-
-/* =========================================
-   GAME STATE
-   ========================================= */
+#define ROBOT_COUNT 5
 
 typedef struct {
     GameScreen screen;
-
     int selectedRobot;
     int gold;
-
     int playerHP;
     int enemyHP;
-
-    int playerX;
-    int playerZ;
-
     int shotsFired;
     int kills;
-
+    int playerX;
+    int playerZ;
     bool abilityActive;
-    bool battleStarted;
 } GameState;
 
-/* =========================================
-   INITIALIZATION
-   ========================================= */
+static Arena3D arena = {20.0f, 20.0f, 2.0f};
+static MechModel playerMech;
+static Camera3D camera;
 
-static void initGame(GameState *game)
+static void initGame(GameState *g)
 {
-    memset(game, 0, sizeof(GameState));
+    memset(g, 0, sizeof(*g));
+    g->screen = SCREEN_HANGAR;
+    g->gold = 1000;
+    g->playerHP = robots[0].health;
 
-    game->screen = SCREEN_HANGAR;
-    game->selectedRobot = 0;
-    game->gold = 1000;
-
-    game->playerHP = robots[0].health;
-    game->enemyHP = 150;
+    cameraInit(&camera);
 }
 
-/* =========================================
-   HANGAR
-   ========================================= */
-
-static void drawHangar(const GameState *game)
+static void selectRobot(GameState *g, int direction)
 {
-    const Robot *robot = &robots[game->selectedRobot];
+    g->selectedRobot += direction;
 
-    consoleSelect(NULL);
+    if (g->selectedRobot < 0)
+        g->selectedRobot = ROBOT_COUNT - 1;
+
+    if (g->selectedRobot >= ROBOT_COUNT)
+        g->selectedRobot = 0;
+
+    g->playerHP = robots[g->selectedRobot].health;
+}
+
+static void startBattle(GameState *g)
+{
+    g->screen = SCREEN_BATTLE;
+    g->playerHP = robots[g->selectedRobot].health;
+    g->enemyHP = 150;
+    g->shotsFired = 0;
+    g->kills = 0;
+    g->playerX = 0;
+    g->playerZ = 0;
+    g->abilityActive = false;
+
+    memset(&playerMech, 0, sizeof(playerMech));
+
+    playerMech.scale = 1.0f;
+    playerMech.health = (float)g->playerHP;
+    playerMech.modelType = g->selectedRobot;
+
+    cameraInit(&camera);
+}
+
+static void fireWeapon(GameState *g)
+{
+    if (g->enemyHP <= 0)
+        return;
+
+    g->enemyHP -= robots[g->selectedRobot].damage;
+
+    if (g->enemyHP < 0)
+        g->enemyHP = 0;
+
+    g->shotsFired++;
+
+    if (g->enemyHP == 0) {
+        g->kills++;
+        g->gold += 100;
+    }
+}
+
+static void updateMovement(GameState *g, u32 held)
+{
+    float speed = robots[g->selectedRobot].speed * 0.012f;
+
+    if (held & KEY_DUP)
+        g->playerZ--;
+
+    if (held & KEY_DDOWN)
+        g->playerZ++;
+
+    if (held & KEY_DLEFT)
+        g->playerX--;
+
+    if (held & KEY_DRIGHT)
+        g->playerX++;
+
+    playerMech.x = g->playerX * speed;
+    playerMech.z = g->playerZ * speed;
+    playerMech.health = (float)g->playerHP;
+
+    cameraUpdate(&camera, &playerMech);
+}
+
+static void drawHangar(const GameState *g)
+{
+    const Robot *r = &robots[g->selectedRobot];
 
     printf("\x1b[2J");
     printf("================================\n");
     printf("          MECH ARENA 3DS\n");
     printf("================================\n\n");
-
     printf("             HANGAR\n\n");
-
-    printf(" ROBOT: %s\n\n", robot->name);
-
-    printf(" HEALTH: %d\n", robot->health);
-    printf(" SPEED:  %d\n", robot->speed);
-    printf(" DAMAGE: %d\n", robot->damage);
-
-    printf(" ABILITY: %s\n\n", robot->ability);
-
-    printf(" GOLD: %d\n\n", game->gold);
-
+    printf(" ROBOT: %s\n\n", r->name);
+    printf(" HEALTH: %d\n", r->health);
+    printf(" SPEED:  %d\n", r->speed);
+    printf(" DAMAGE: %d\n", r->damage);
+    printf(" ABILITY: %s\n\n", r->ability);
+    printf(" GOLD: %d\n\n", g->gold);
     printf(" LEFT / RIGHT : CHANGE ROBOT\n");
-    printf(" A             : ENTER BATTLE\n");
+    printf(" A             : BATTLE\n");
     printf(" X             : SETTINGS\n");
     printf(" START         : EXIT\n");
 }
 
-/* =========================================
-   BATTLE SCREEN
-   ========================================= */
-
-static void drawBattle(const GameState *game)
+static void drawBattle(const GameState *g)
 {
-    const Robot *robot = &robots[game->selectedRobot];
-
     printf("\x1b[2J");
-
     printf("================================\n");
-    printf("           BATTLE MODE\n");
+    printf("            BATTLE\n");
     printf("================================\n\n");
 
-    printf(" ROBOT: %s\n", robot->name);
-    printf(" ARENA: TEST FACILITY\n\n");
+    printf(" ROBOT: %s\n", robots[g->selectedRobot].name);
+    printf(" PLAYER HP: %d\n", g->playerHP);
+    printf(" ENEMY HP: %d\n\n", g->enemyHP);
+    printf(" SHOTS: %d\n", g->shotsFired);
+    printf(" KILLS: %d\n\n", g->kills);
 
-    printf(" PLAYER HP: %d / %d\n",
-           game->playerHP, robot->health);
+    printf(" D-PAD : MOVE\n");
+    printf(" A     : FIRE\n");
+    printf(" X     : ABILITY\n");
+    printf(" B     : HANGAR\n");
+    printf(" START : EXIT\n");
 
-    printf(" ENEMY HP:  %d / 150\n\n",
-           game->enemyHP);
-
-    printf(" SHOTS FIRED: %d\n", game->shotsFired);
-    printf(" KILLS: %d\n\n", game->kills);
-
-    printf(" CIRCLE PAD : MOVE\n");
-    printf(" A          : FIRE\n");
-    printf(" X          : SPECIAL ABILITY\n");
-    printf(" B          : HANGAR\n");
-    printf(" START      : EXIT\n\n");
-
-    printf(" ABILITY: %s\n",
-           game->abilityActive ? "ACTIVE" : "READY");
+    printf("\n ABILITY: %s\n",
+        g->abilityActive ? "ACTIVE" : "READY");
 }
-
-/* =========================================
-   SETTINGS
-   ========================================= */
 
 static void drawSettings(void)
 {
     printf("\x1b[2J");
-
     printf("================================\n");
     printf("             SETTINGS\n");
     printf("================================\n\n");
-
     printf(" B : RETURN TO HANGAR\n");
 }
-
-/* =========================================
-   ROBOT SELECTION
-   ========================================= */
-
-static void selectRobot(GameState *game, int direction)
-{
-    game->selectedRobot += direction;
-
-    if (game->selectedRobot < 0)
-        game->selectedRobot = ROBOT_COUNT - 1;
-
-    if (game->selectedRobot >= ROBOT_COUNT)
-        game->selectedRobot = 0;
-
-    game->playerHP = robots[game->selectedRobot].health;
-}
-
-/* =========================================
-   START BATTLE
-   ========================================= */
-
-static void startBattle(GameState *game)
-{
-    game->screen = SCREEN_BATTLE;
-
-    game->playerHP = robots[game->selectedRobot].health;
-    game->enemyHP = 150;
-
-    game->shotsFired = 0;
-    game->kills = 0;
-
-    game->playerX = 0;
-    game->playerZ = 0;
-
-    game->abilityActive = false;
-    game->battleStarted = true;
-}
-
-/* =========================================
-   FIRE WEAPON
-   ========================================= */
-
-static void fireWeapon(GameState *game)
-{
-    const Robot *robot = &robots[game->selectedRobot];
-
-    if (game->enemyHP > 0) {
-        game->enemyHP -= robot->damage;
-
-        if (game->enemyHP < 0)
-            game->enemyHP = 0;
-
-        game->shotsFired++;
-
-        if (game->enemyHP == 0) {
-            game->kills++;
-            game->gold += 100;
-        }
-    }
-}
-
-/* =========================================
-   SPECIAL ABILITY
-   ========================================= */
-
-static void activateAbility(GameState *game)
-{
-    if (!game->abilityActive) {
-        game->abilityActive = true;
-    }
-}
-
-/* =========================================
-   BATTLE MOVEMENT
-   ========================================= */
-
-static void updateMovement(GameState *game, u32 held)
-{
-    if (held & KEY_DUP)
-        game->playerZ--;
-
-    if (held & KEY_DDOWN)
-        game->playerZ++;
-
-    if (held & KEY_DLEFT)
-        game->playerX--;
-
-    if (held & KEY_DRIGHT)
-        game->playerX++;
-}
-
-/* =========================================
-   MAIN
-   ========================================= */
 
 int main(void)
 {
@@ -269,7 +196,7 @@ int main(void)
     GameState game;
     initGame(&game);
 
-    bool redraw = true;
+    bool graphicsReady = graphicsInit();
 
     while (aptMainLoop()) {
 
@@ -297,7 +224,6 @@ int main(void)
             if (down & KEY_X)
                 game.screen = SCREEN_SETTINGS;
 
-            redraw = true;
             break;
 
         case SCREEN_BATTLE:
@@ -308,14 +234,13 @@ int main(void)
                 fireWeapon(&game);
 
             if (down & KEY_X)
-                activateAbility(&game);
+                game.abilityActive = !game.abilityActive;
 
             if (down & KEY_B) {
                 game.screen = SCREEN_HANGAR;
                 game.abilityActive = false;
             }
 
-            redraw = true;
             break;
 
         case SCREEN_SETTINGS:
@@ -323,26 +248,29 @@ int main(void)
             if (down & KEY_B)
                 game.screen = SCREEN_HANGAR;
 
-            redraw = true;
             break;
         }
 
-        if (redraw) {
+        if (game.screen == SCREEN_BATTLE && graphicsReady) {
+
+            consoleSelect(&bottomScreen);
+            drawBattle(&game);
+
+            graphicsBeginFrame();
+            graphicsDrawArena(&arena);
+            graphicsDrawMech(&playerMech);
+            graphicsEndFrame();
+
+        } else {
+
             consoleSelect(&topScreen);
 
-            switch (game.screen) {
-            case SCREEN_HANGAR:
+            if (game.screen == SCREEN_HANGAR)
                 drawHangar(&game);
-                break;
-
-            case SCREEN_BATTLE:
-                drawBattle(&game);
-                break;
-
-            case SCREEN_SETTINGS:
+            else if (game.screen == SCREEN_SETTINGS)
                 drawSettings();
-                break;
-            }
+            else
+                drawBattle(&game);
 
             consoleSelect(&bottomScreen);
             printf("\x1b[2J");
@@ -351,17 +279,17 @@ int main(void)
             printf("SYSTEM ONLINE\n");
             printf("ROBOT %d/%d\n",
                    game.selectedRobot + 1,
-                   (int)ROBOT_COUNT);
+                   ROBOT_COUNT);
 
             gfxFlushBuffers();
             gfxSwapBuffers();
             gspWaitForVBlank();
-
-            redraw = false;
         }
     }
 
-    gfxExit();
+    if (graphicsReady)
+        graphicsExit();
 
+    gfxExit();
     return 0;
 }
