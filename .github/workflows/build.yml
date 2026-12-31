@@ -1,31 +1,208 @@
-name: Build MechArena3DS
 
-on:
-push:
-branches: [main]
-workflow_dispatch:
+name: MechArena3DS - Advanced Build System
+
+'on':
+  push:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-build:
-runs-on: ubuntu-latest
-container:
-image: devkitpro/devkitarm:latest
+  build:
+    name: Build MechArena3DS
+    runs-on: ubuntu-latest
 
-steps:
-  - name: Checkout
-    uses: actions/checkout@v4
+    container:
+      image: devkitpro/devkitarm:latest
 
-  - name: Build Nintendo 3DS game
-    shell: bash
-    run: |
-      export DEVKITPRO=/opt/devkitpro
-      export DEVKITARM=$DEVKITPRO/devkitARM
-      export PATH="$DEVKITPRO/tools/bin:$DEVKITARM/bin:$PATH"
-      make clean
-      make
+    defaults:
+      run:
+        shell: bash
 
-  - name: Upload game
-    uses: actions/upload-artifact@v4
-    with:
-      name: MechArena3DS
-      path: MechArena3DS.3dsx
+    steps:
+
+      # =====================================
+      # STEP 1 - CHECKOUT PROJECT
+      # =====================================
+
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      # =====================================
+      # STEP 2 - CONFIGURE ENVIRONMENT
+      # =====================================
+
+      - name: Configure devkitPro
+        run: |
+          echo "Configuring Nintendo 3DS development environment"
+
+          export DEVKITPRO=/opt/devkitpro
+          export DEVKITARM=$DEVKITPRO/devkitARM
+
+          echo "DEVKITPRO=$DEVKITPRO" >> "$GITHUB_ENV"
+          echo "DEVKITARM=$DEVKITARM" >> "$GITHUB_ENV"
+          echo "$DEVKITPRO/tools/bin" >> "$GITHUB_PATH"
+          echo "$DEVKITARM/bin" >> "$GITHUB_PATH"
+
+      # =====================================
+      # STEP 3 - DISPLAY ENVIRONMENT
+      # =====================================
+
+      - name: Display Build Information
+        run: |
+          echo "======================================"
+          echo "          MECH ARENA 3DS"
+          echo "         ADVANCED BUILD"
+          echo "======================================"
+
+          echo "Operating system: Linux"
+          echo "Target: Nintendo 3DS"
+          echo "Architecture: ARM11"
+          echo "Graphics: Citro3D"
+          echo "Project: MechArena3DS"
+
+          echo "======================================"
+
+      # =====================================
+      # STEP 4 - VERIFY TOOLCHAIN
+      # =====================================
+
+      - name: Verify Development Tools
+        run: |
+          set -e
+
+          echo "Checking ARM compiler..."
+          command -v arm-none-eabi-gcc
+          arm-none-eabi-gcc --version
+
+          echo "Checking Make..."
+          command -v make
+          make --version
+
+          echo "Checking Picasso..."
+          command -v picasso
+
+          echo "Checking 3DSX tool..."
+          command -v 3dsxtool
+
+          echo "Development tool checks completed."
+
+      # =====================================
+      # STEP 5 - VERIFY PROJECT FILES
+      # =====================================
+
+      - name: Verify Project Structure
+        run: |
+          set -e
+
+          echo "Checking project files..."
+
+          test -f main.c
+          test -f graphics.c
+          test -f graphics.h
+          test -f vshader.v.pica
+          test -f Makefile
+
+          echo "All required project files found."
+
+          echo "Project contents:"
+          find . -maxdepth 2 -type f | sort
+
+      # =====================================
+      # STEP 6 - CLEAN BUILD
+      # =====================================
+
+      - name: Clean Previous Build
+        run: |
+          echo "Removing previous build output..."
+          make clean
+
+          echo "Clean completed."
+
+      # =====================================
+      # STEP 7 - COMPILE GAME
+      # =====================================
+
+      - name: Compile MechArena3DS
+        run: |
+          set -e
+
+          echo "Starting compilation..."
+          make
+
+          echo "Compilation command completed."
+
+      # =====================================
+      # STEP 8 - VERIFY EXECUTABLE
+      # =====================================
+
+      - name: Verify 3DSX Output
+        run: |
+          set -e
+
+          if [ ! -f MechArena3DS.3dsx ]; then
+            echo "ERROR: 3DSX output was not created."
+            exit 1
+          fi
+
+          echo "3DSX executable successfully created."
+
+          ls -lh MechArena3DS.3dsx
+
+      # =====================================
+      # STEP 9 - VERIFY ELF OUTPUT
+      # =====================================
+
+      - name: Verify ELF Output
+        run: |
+          set -e
+
+          if [ -f MechArena3DS.elf ]; then
+            echo "ELF executable found."
+            ls -lh MechArena3DS.elf
+          else
+            echo "ERROR: ELF executable missing."
+            exit 1
+          fi
+
+      # =====================================
+      # STEP 10 - BUILD SUMMARY
+      # =====================================
+
+      - name: Generate Build Summary
+        if: always()
+        run: |
+          echo "# MechArena3DS Build Report" >> "$GITHUB_STEP_SUMMARY"
+
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+
+          echo "Target: Nintendo 3DS" >> "$GITHUB_STEP_SUMMARY"
+
+          echo "Graphics: Citro3D" >> "$GITHUB_STEP_SUMMARY"
+
+          echo "Build system: GitHub Actions" >> "$GITHUB_STEP_SUMMARY"
+
+          echo "Repository branch: $GITHUB_REF_NAME" >> "$GITHUB_STEP_SUMMARY"
+
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+
+          echo "Build job finished." >> "$GITHUB_STEP_SUMMARY"
+
+      # =====================================
+      # STEP 11 - UPLOAD GAME
+      # =====================================
+
+      - name: Upload MechArena3DS
+        uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: MechArena3DS
+          path: |
+            MechArena3DS.3dsx
+            MechArena3DS.elf
+          if-no-files-found: error
+          retention-days: 30
