@@ -1,8 +1,9 @@
 name: Build Mech Arena GBA
 
-on:
+'on':
 push:
-branches: [main]
+branches:
+- main
 workflow_dispatch:
 
 jobs:
