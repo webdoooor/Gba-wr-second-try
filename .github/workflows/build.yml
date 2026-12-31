@@ -1,3 +1,4 @@
+
 name: Build MechArena3DS
 
 on:
@@ -14,7 +15,11 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install devkitPro
-        uses: devkitPro/gh-actions@v1
+        uses: devkitPro/setup-devkitpro@v1
+        with:
+          packages: |
+            3ds-dev
+            3ds-cmake
 
       - name: Build Nintendo 3DS project
         shell: bash
@@ -22,7 +27,6 @@ jobs:
           export DEVKITPRO=/opt/devkitpro
           export DEVKITARM=$DEVKITPRO/devkitARM
           export PATH="$DEVKITPRO/tools/bin:$DEVKITARM/bin:$PATH"
-
           make clean
           make
 
