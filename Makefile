@@ -1,3 +1,5 @@
+.RECIPEPREFIX := >
+
 CC := arm-none-eabi-gcc
 OBJCOPY := arm-none-eabi-objcopy
 GBAFIX := gbafix
@@ -8,11 +10,14 @@ LDFLAGS := -specs=gba.specs
 all: game.gba
 
 game.elf: main.c
-$(CC) $(CFLAGS) $(LDFLAGS) main.c -o game.elf
+
+«$(CC) $(CFLAGS) $(LDFLAGS) main.c -o game.elf»
 
 game.gba: game.elf
-$(OBJCOPY) -O binary game.elf game.gba
-$(GBAFIX) game.gba
+
+«$(OBJCOPY) -O binary game.elf game.gba
+$(GBAFIX) game.gba»
 
 clean:
-rm -f game.elf game.gba
+
+«rm -f game.elf game.gba»
