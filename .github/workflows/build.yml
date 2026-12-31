@@ -1,3 +1,4 @@
+
 name: Build Mech Arena 3DS
 
 on:
@@ -10,28 +11,31 @@ jobs:
     runs-on: ubuntu-latest
 
     container:
-      image: devkitpro/devkitarm:latest
+      image: devkitpro/devkitarm:20260610
+
+    env:
+      DEVKITPRO: /opt/devkitpro
+      DEVKITARM: /opt/devkitpro/devkitARM
 
     steps:
       - name: Get project files
         uses: actions/checkout@v4
 
-      - name: Install Nintendo 3DS libraries
+      - name: Check development tools
         run: |
-          dkp-pacman -Sy --noconfirm 3ds-dev
+          export PATH="$DEVKITPRO/tools/bin:$DEVKITARM/bin:$PATH"
+          arm-none-eabi-gcc --version
+          test -f "$DEVKITPRO/libctru/include/3ds.h"
+          test -x "$DEVKITPRO/tools/bin/3dsxtool"
 
       - name: Build 3DS game
-        env:
-          DEVKITPRO: /opt/devkitpro
-          DEVKITARM: /opt/devkitpro/devkitARM
-          PATH: /opt/devkitpro/devkitARM/bin:/opt/devkitpro/tools/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
         run: |
+          export PATH="$DEVKITPRO/tools/bin:$DEVKITARM/bin:$PATH"
+          make clean
           make
 
       - name: Upload 3DS game
         uses: actions/upload-artifact@v4
         with:
           name: Mech-Arena-3DS
-          path: |
-            MechArena3DS.3dsx
-            MechArena3DS.elf
+          path: MechArena3DS.3dsx
