@@ -1,48 +1,49 @@
 
-TARGET      := MechArena3DS
-BUILD       := build
+name: Build Mech Arena 3DS
 
-DEVKITPRO   ?= /opt/devkitpro
-DEVKITARM   ?= $(DEVKITPRO)/devkitARM
-CTRULIB     := $(DEVKITPRO)/libctru
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
 
-TOOLCHAIN   := $(DEVKITARM)/bin/arm-none-eabi-
+jobs:
+  build:
+    runs-on: ubuntu-latest
 
-CC          := $(TOOLCHAIN)gcc
-3DSXTOOL    := $(DEVKITPRO)/tools/bin/3dsxtool
+    container:
+      image: devkitpro/devkitarm:latest
 
-ARCH        := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
+    env:
+      DEVKITPRO: /opt/devkitpro
+      DEVKITARM: /opt/devkitpro/devkitARM
 
-CFLAGS      := -g -Wall -O2 -mword-relocations
-CFLAGS      += -ffunction-sections $(ARCH)
-CFLAGS      += -D__3DS__
-CFLAGS      += -I$(CTRULIB)/include
+    steps:
+      - name: Get project files
+        uses: actions/checkout@v4
 
-LDFLAGS     := -specs=3dsx.specs -g $(ARCH)
-LDFLAGS     += -L$(CTRULIB)/lib
+      - name: Check Nintendo 3DS libraries
+        run: |
+          echo "Checking compiler..."
+          $DEVKITARM/bin/arm-none-eabi-gcc --version
 
-LIBS        := -lctru -lm
+          echo "Checking libctru..."
+          test -f "$DEVKITPRO/libctru/include/3ds.h"
 
-CFILES      := main.c
-OFILES      := $(BUILD)/main.o
+          echo "Checking 3DS converter..."
+          test -x "$DEVKITPRO/tools/bin/3dsxtool"
 
-.PHONY: all clean
+          echo "All required tools found."
 
-all: $(TARGET).3dsx
+      - name: Build Mech Arena
+        run: |
+          export PATH="$DEVKITPRO/tools/bin:$DEVKITARM/bin:$PATH"
+          make clean
+          make
 
-$(BUILD):
-	mkdir -p $(BUILD)
-
-$(BUILD)/main.o: main.c | $(BUILD)
-	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
-
-$(TARGET).elf: $(OFILES)
-	$(CC) $(LDFLAGS) $^ $(LIBS) -o $@
-
-$(TARGET).3dsx: $(TARGET).elf
-	$(3DSXTOOL) $< $@
-
-clean:
-	rm -rf $(BUILD) $(TARGET).elf $(TARGET).3dsx
-
--include $(BUILD)/*.d
+      - name: Upload Nintendo 3DS build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mech-Arena-3DS
+          path: |
+            MechArena3DS.3dsx
+            MechArena3DS.elf
