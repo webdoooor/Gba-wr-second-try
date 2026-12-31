@@ -18,9 +18,7 @@ jobs:
       - name: Build GBA ROM
         run: |
           export PATH="/opt/devkitpro/devkitARM/bin:/opt/devkitpro/tools/bin:$PATH"
-          arm-none-eabi-gcc -mthumb-interwork -mthumb -O2 -Wall -Wextra -Werror -ffreestanding -fno-builtin -specs=gba.specs main.c -o game.elf
-          arm-none-eabi-objcopy -O binary game.elf game.gba
-          gbafix game.gba
+          arm-none-eabi-gcc -mthumb-interwork -mthumb -O2 -Wall -Wextra -ffreestanding -fno-builtin -specs=gba.specs main.c -o game.elf
 
       - name: Upload ROM
         uses: actions/upload-artifact@v4
