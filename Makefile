@@ -29,6 +29,7 @@ LIBS        += -lcitro3d -lctru -lm
 LIBS        += -Wl,--end-group
 
 OFILES      := $(BUILD)/main.o \
+               $(BUILD)/game.o \
                $(BUILD)/graphics.o \
                $(BUILD)/vshader_shbin.o
 
@@ -39,7 +40,10 @@ all: $(TARGET).3dsx
 $(BUILD):
 	mkdir -p $(BUILD)
 
-$(BUILD)/main.o: main.c graphics.h | $(BUILD)
+$(BUILD)/main.o: main.c graphics.h game.h | $(BUILD)
+	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
+
+$(BUILD)/game.o: game.c game.h | $(BUILD)
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
 $(BUILD)/graphics.o: graphics.c graphics.h | $(BUILD)
