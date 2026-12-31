@@ -7,6 +7,7 @@ DEVKITARM   ?= $(DEVKITPRO)/devkitARM
 CTRULIB     := $(DEVKITPRO)/libctru
 
 CC          := $(DEVKITARM)/bin/arm-none-eabi-gcc
+OBJCOPY     := $(DEVKITARM)/bin/arm-none-eabi-objcopy
 3DSXTOOL    := $(DEVKITPRO)/tools/bin/3dsxtool
 PICASSO     := $(DEVKITPRO)/tools/bin/picasso
 
@@ -23,11 +24,13 @@ LDFLAGS     += -Wl,-Map,$(TARGET).map
 
 LIBS        := -lctru -lcitro3d -lm
 
-OFILES      := $(BUILD)/main.o $(BUILD)/graphics.o
+OFILES      := $(BUILD)/main.o \
+               $(BUILD)/graphics.o \
+               $(BUILD)/vshader_shbin.o
 
 .PHONY: all clean
 
-all: $(TARGET).3dsx $(BUILD)/vshader.shbin
+all: $(TARGET).3dsx
 
 $(BUILD):
 	mkdir -p $(BUILD)
@@ -40,6 +43,11 @@ $(BUILD)/graphics.o: graphics.c graphics.h | $(BUILD)
 
 $(BUILD)/vshader.shbin: vshader.v.pica | $(BUILD)
 	$(PICASSO) -o $@ $<
+
+$(BUILD)/vshader_shbin.o: $(BUILD)/vshader.shbin
+	cd $(BUILD) && $(OBJCOPY) -I binary -O elf32-littlearm -B arm \
+		--rename-section .data=.rodata,alloc,load,readonly,data,contents \
+		vshader.shbin vshader_shbin.o
 
 $(TARGET).elf: $(OFILES)
 	$(CC) $(LDFLAGS) $^ $(LIBS) -o $@
