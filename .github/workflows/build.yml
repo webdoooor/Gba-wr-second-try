@@ -24,4 +24,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Mech-Arena-GBA
-          path: game.gba
+                    path: '**/*.gba'
+          if-no-files-found: error
