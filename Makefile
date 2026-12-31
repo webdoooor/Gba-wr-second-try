@@ -1,46 +1,47 @@
-TARGET := MechArena3DS
-BUILD := build
-SOURCES := .
-INCLUDES :=
+TARGET      := MechArena3DS
+BUILD       := build
+SOURCES     := .
+INCLUDES    :=
 
-ARCH := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
+ARCH        := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
+CFLAGS      := -g -Wall -O2 -mword-relocations -ffunction-sections $(ARCH)
+CXXFLAGS    := $(CFLAGS)
+LDFLAGS     := -specs=3dsx.specs -g $(ARCH) -Wl,-Map,$(CURDIR)/$(TARGET).map
+LIBS        := -lctru
+LIBDIRS     :=
 
-CFLAGS := -g -Wall -O2 -mword-relocations \
-          -ffunction-sections \
-          $(ARCH)
+DEVKITPRO   ?= /opt/devkitpro
+DEVKITARM   ?= $(DEVKITPRO)/devkitARM
+TOOLCHAIN   := $(DEVKITARM)/bin/arm-none-eabi-
 
-CFLAGS += $(INCLUDE)
+CC          := $(TOOLCHAIN)gcc
+LD          := $(TOOLCHAIN)gcc
+OBJCOPY     := $(TOOLCHAIN)objcopy
+3DSXTOOL    := $(DEVKITPRO)/tools/bin/3dsxtool
+SMDHTOOL    := $(DEVKITPRO)/tools/bin/smdhtool
 
-CXXFLAGS := $(CFLAGS)
+CFILES      := $(foreach dir,$(SOURCES),$(wildcard $(dir)/*.c))
+OFILES      := $(patsubst %.c,$(BUILD)/%.o,$(notdir $(CFILES)))
+INCFLAGS    := $(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir))
+LIBPATHS    := $(foreach dir,$(LIBDIRS),-L$(CURDIR)/$(dir))
 
-LDFLAGS := -specs=3dsx.specs -g $(ARCH) \
-           -Wl,-Map,$(TARGET).map
+.PHONY: all clean
 
-LIBS := -lctru
+all: $(TARGET).3dsx $(TARGET).elf
 
-LIBDIRS :=
-
-ifneq ($(BUILD),$(notdir $(CURDIR)))
-
-export OUTPUT := $(CURDIR)/$(TARGET)
-export TOPDIR := $(CURDIR)
-
-export VPATH := $(foreach dir,$(SOURCES),$(CURDIR)/$(dir))
-
-export CFILES := $(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.c)))
-
-export INCLUDE := $(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir))
-
-export LIBPATHS := $(foreach dir,$(LIBDIRS),-L$(dir))
-
-.PHONY: all
-
-all:
+$(BUILD):
 	@mkdir -p $(BUILD)
-	@$(MAKE) --no-print-directory -C $(BUILD) -f $(DEVKITPRO)/devkitARM/3ds_rules
 
-else
+$(BUILD)/%.o: %.c | $(BUILD)
+	$(CC) $(CFLAGS) $(INCFLAGS) -MMD -MP -c $< -o $@
 
-DEPENDS := $(OFILES:.o=.d)
+$(TARGET).elf: $(OFILES)
+	$(CC) $(LDFLAGS) $(LIBPATHS) $^ $(LIBS) -o $@
 
-endif
+$(TARGET).3dsx: $(TARGET).elf
+	$(3DSXTOOL) $< $@
+
+clean:
+	@rm -rf $(BUILD) $(TARGET).3dsx $(TARGET).elf $(TARGET).map
+
+-include $(BUILD)/*.d
