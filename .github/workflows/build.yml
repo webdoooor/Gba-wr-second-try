@@ -1,69 +1,56 @@
 
-TARGET      := MechArena3DS
-BUILD       := build
+name: MechArena3DS Build
 
-DEVKITPRO   ?= /opt/devkitpro
-DEVKITARM   ?= $(DEVKITPRO)/devkitARM
-CTRULIB     := $(DEVKITPRO)/libctru
+'on':
+  push:
+    branches:
+      - main
+  workflow_dispatch:
 
-TOOLCHAIN   := $(DEVKITARM)/bin/arm-none-eabi-
+jobs:
+  build:
+    name: Compile Nintendo 3DS Game
+    runs-on: ubuntu-latest
 
-CC          := $(TOOLCHAIN)gcc
-OBJCOPY     := $(TOOLCHAIN)objcopy
-3DSXTOOL    := $(DEVKITPRO)/tools/bin/3dsxtool
-PICASSO     := $(DEVKITPRO)/tools/bin/picasso
+    container:
+      image: devkitpro/devkitarm:latest
 
-ARCH        := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
+    steps:
+      - name: Download repository
+        uses: actions/checkout@v4
 
-CFLAGS      := -g -Wall -O2
-CFLAGS      += -mword-relocations -ffunction-sections
-CFLAGS      += $(ARCH) -D__3DS__
-CFLAGS      += -I$(CTRULIB)/include
+      - name: Configure devkitPro
+        shell: bash
+        run: |
+          echo "DEVKITPRO=/opt/devkitpro" >> "$GITHUB_ENV"
+          echo "DEVKITARM=/opt/devkitpro/devkitARM" >> "$GITHUB_ENV"
+          echo "/opt/devkitpro/devkitARM/bin" >> "$GITHUB_PATH"
+          echo "/opt/devkitpro/tools/bin" >> "$GITHUB_PATH"
 
-LDFLAGS     := -specs=3dsx.specs -g $(ARCH)
-LDFLAGS     += -L$(CTRULIB)/lib
-LDFLAGS     += -Wl,-Map,$(TARGET).map
+      - name: Check required files
+        shell: bash
+        run: |
+          test -f Makefile
+          test -f main.c
+          test -f graphics.c
+          test -f graphics.h
+          test -f vshader.v.pica
 
-# Citro3D must be processed before its dependencies.
-LIBS        := -Wl,--start-group
-LIBS        += -lcitro3d -lctru -lm
-LIBS        += -Wl,--end-group
+      - name: Clean previous build
+        run: make clean
 
-OFILES      := $(BUILD)/main.o \
-               $(BUILD)/graphics.o \
-               $(BUILD)/vshader_shbin.o
+      - name: Compile game
+        run: make
 
-.PHONY: all clean
+      - name: Check output
+        shell: bash
+        run: |
+          test -f MechArena3DS.3dsx
+          ls -lh MechArena3DS.3dsx
 
-all: $(TARGET).3dsx
-
-$(BUILD):
-	mkdir -p $(BUILD)
-
-$(BUILD)/main.o: main.c graphics.h | $(BUILD)
-	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
-
-$(BUILD)/graphics.o: graphics.c graphics.h | $(BUILD)
-	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
-
-$(BUILD)/vshader.shbin: vshader.v.pica | $(BUILD)
-	$(PICASSO) -o $@ $<
-
-$(BUILD)/vshader_shbin.o: $(BUILD)/vshader.shbin
-	cd $(BUILD) && $(OBJCOPY) \
-		-I binary \
-		-O elf32-littlearm \
-		-B arm \
-		--rename-section .data=.rodata,alloc,load,readonly,data,contents \
-		vshader.shbin vshader_shbin.o
-
-$(TARGET).elf: $(OFILES)
-	$(CC) $(LDFLAGS) $^ $(LIBS) -o $@
-
-$(TARGET).3dsx: $(TARGET).elf
-	$(3DSXTOOL) $< $@
-
-clean:
-	rm -rf $(BUILD) $(TARGET).elf $(TARGET).3dsx $(TARGET).map
-
--include $(BUILD)/*.d
+      - name: Upload game
+        uses: actions/upload-artifact@v4
+        with:
+          name: MechArena3DS
+          path: MechArena3DS.3dsx
+          if-no-files-found: error
