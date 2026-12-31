@@ -1,8 +1,10 @@
+
 name: Build Mech Arena GBA
 
-'on':
+on:
   push:
-    branches: [main]
+    branches:
+      - main
   workflow_dispatch:
 
 jobs:
@@ -18,11 +20,16 @@ jobs:
       - name: Build GBA ROM
         run: |
           export PATH="/opt/devkitpro/devkitARM/bin:/opt/devkitpro/tools/bin:$PATH"
-          arm-none-eabi-gcc -mthumb-interwork -mthumb -O2 -Wall -Wextra -ffreestanding -fno-builtin -specs=gba.specs main.c -o game.elf
+          make
+
+      - name: Find ROM
+        run: |
+          echo "Searching for GBA ROM..."
+          find . -type f -name "*.gba"
 
       - name: Upload ROM
         uses: actions/upload-artifact@v4
         with:
           name: Mech-Arena-GBA
-                    path: '**/*.gba'
+          path: "**/*.gba"
           if-no-files-found: error
