@@ -1,3 +1,4 @@
+
 TARGET      := MechArena3DS
 BUILD       := build
 
@@ -5,8 +6,10 @@ DEVKITPRO   ?= /opt/devkitpro
 DEVKITARM   ?= $(DEVKITPRO)/devkitARM
 CTRULIB     := $(DEVKITPRO)/libctru
 
-CC          := $(DEVKITARM)/bin/arm-none-eabi-gcc
-OBJCOPY     := $(DEVKITARM)/bin/arm-none-eabi-objcopy
+TOOLCHAIN   := $(DEVKITARM)/bin/arm-none-eabi-
+
+CC          := $(TOOLCHAIN)gcc
+OBJCOPY     := $(TOOLCHAIN)objcopy
 3DSXTOOL    := $(DEVKITPRO)/tools/bin/3dsxtool
 PICASSO     := $(DEVKITPRO)/tools/bin/picasso
 
@@ -21,7 +24,9 @@ LDFLAGS     := -specs=3dsx.specs -g $(ARCH)
 LDFLAGS     += -L$(CTRULIB)/lib
 LDFLAGS     += -Wl,-Map,$(TARGET).map
 
-LIBS        := -lctru -lcitro3d -lm
+LIBS        := -Wl,--start-group
+LIBS        += -lcitro3d -lctru -lm
+LIBS        += -Wl,--end-group
 
 OFILES      := $(BUILD)/main.o \
                $(BUILD)/graphics.o \
@@ -44,7 +49,10 @@ $(BUILD)/vshader.shbin: vshader.v.pica | $(BUILD)
 	$(PICASSO) -o $@ $<
 
 $(BUILD)/vshader_shbin.o: $(BUILD)/vshader.shbin
-	cd $(BUILD) && $(OBJCOPY) -I binary -O elf32-littlearm -B arm \
+	cd $(BUILD) && $(OBJCOPY) \
+		-I binary \
+		-O elf32-littlearm \
+		-B arm \
 		--rename-section .data=.rodata,alloc,load,readonly,data,contents \
 		vshader.shbin vshader_shbin.o
 
