@@ -1,7 +1,6 @@
+name: Build Mech Arena 3DS
 
-name: Build Mech Arena GBA
-
-'on':
+on:
   push:
     branches: [main]
   workflow_dispatch:
@@ -9,21 +8,29 @@ name: Build Mech Arena GBA
 jobs:
   build:
     runs-on: ubuntu-latest
+
     container:
       image: devkitpro/devkitarm:latest
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Get project files
+        uses: actions/checkout@v4
 
-      - name: Build GBA ROM
+      - name: Install Nintendo 3DS libraries
         run: |
-          export PATH="/opt/devkitpro/devkitARM/bin:/opt/devkitpro/tools/bin:$PATH"
-          arm-none-eabi-gcc -mthumb-interwork -mthumb -O2 -Wall -Wextra -ffreestanding -fno-builtin -specs=gba.specs main.c -o game.elf
-          arm-none-eabi-objcopy -O binary game.elf game.gba
-          gbafix game.gba
+          sudo dkp-pacman -Sy --noconfirm 3ds-dev
 
-      - name: Upload ROM
+      - name: Build 3DS game
+        run: |
+          export DEVKITPRO=/opt/devkitpro
+          export DEVKITARM=/opt/devkitpro/devkitARM
+          export PATH=$DEVKITARM/bin:$PATH
+          make
+
+      - name: Upload 3DS game
         uses: actions/upload-artifact@v4
         with:
-          name: Mech-Arena-GBA
-          path: game.gba
+          name: Mech-Arena-3DS
+          path: |
+            MechArena3DS.3dsx
+            MechArena3DS.elf
