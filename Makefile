@@ -8,6 +8,7 @@ CTRULIB     := $(DEVKITPRO)/libctru
 
 CC          := $(DEVKITARM)/bin/arm-none-eabi-gcc
 3DSXTOOL    := $(DEVKITPRO)/tools/bin/3dsxtool
+PICASSO     := $(DEVKITPRO)/tools/bin/picasso
 
 ARCH        := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
 
@@ -26,7 +27,7 @@ OFILES      := $(BUILD)/main.o $(BUILD)/graphics.o
 
 .PHONY: all clean
 
-all: $(TARGET).3dsx
+all: $(TARGET).3dsx $(BUILD)/vshader.shbin
 
 $(BUILD):
 	mkdir -p $(BUILD)
@@ -36,6 +37,9 @@ $(BUILD)/main.o: main.c | $(BUILD)
 
 $(BUILD)/graphics.o: graphics.c graphics.h | $(BUILD)
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
+
+$(BUILD)/vshader.shbin: vshader.v.pica | $(BUILD)
+	$(PICASSO) -o $@ $<
 
 $(TARGET).elf: $(OFILES)
 	$(CC) $(LDFLAGS) $^ $(LIBS) -o $@
