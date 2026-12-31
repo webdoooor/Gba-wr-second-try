@@ -1,41 +1,48 @@
 
-name: Build Mech Arena 3DS
+TARGET      := MechArena3DS
+BUILD       := build
 
-on:
-  push:
-    branches: [main]
-  workflow_dispatch:
+DEVKITPRO   ?= /opt/devkitpro
+DEVKITARM   ?= $(DEVKITPRO)/devkitARM
+CTRULIB     := $(DEVKITPRO)/libctru
 
-jobs:
-  build:
-    runs-on: ubuntu-latest
+TOOLCHAIN   := $(DEVKITARM)/bin/arm-none-eabi-
 
-    container:
-      image: devkitpro/devkitarm:20260610
+CC          := $(TOOLCHAIN)gcc
+3DSXTOOL    := $(DEVKITPRO)/tools/bin/3dsxtool
 
-    env:
-      DEVKITPRO: /opt/devkitpro
-      DEVKITARM: /opt/devkitpro/devkitARM
+ARCH        := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
 
-    steps:
-      - name: Get project files
-        uses: actions/checkout@v4
+CFLAGS      := -g -Wall -O2 -mword-relocations
+CFLAGS      += -ffunction-sections $(ARCH)
+CFLAGS      += -D__3DS__
+CFLAGS      += -I$(CTRULIB)/include
 
-      - name: Check development tools
-        run: |
-          export PATH="$DEVKITPRO/tools/bin:$DEVKITARM/bin:$PATH"
-          arm-none-eabi-gcc --version
-          test -f "$DEVKITPRO/libctru/include/3ds.h"
-          test -x "$DEVKITPRO/tools/bin/3dsxtool"
+LDFLAGS     := -specs=3dsx.specs -g $(ARCH)
+LDFLAGS     += -L$(CTRULIB)/lib
 
-      - name: Build 3DS game
-        run: |
-          export PATH="$DEVKITPRO/tools/bin:$DEVKITARM/bin:$PATH"
-          make clean
-          make
+LIBS        := -lctru -lm
 
-      - name: Upload 3DS game
-        uses: actions/upload-artifact@v4
-        with:
-          name: Mech-Arena-3DS
-          path: MechArena3DS.3dsx
+CFILES      := main.c
+OFILES      := $(BUILD)/main.o
+
+.PHONY: all clean
+
+all: $(TARGET).3dsx
+
+$(BUILD):
+	mkdir -p $(BUILD)
+
+$(BUILD)/main.o: main.c | $(BUILD)
+	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
+
+$(TARGET).elf: $(OFILES)
+	$(CC) $(LDFLAGS) $^ $(LIBS) -o $@
+
+$(TARGET).3dsx: $(TARGET).elf
+	$(3DSXTOOL) $< $@
+
+clean:
+	rm -rf $(BUILD) $(TARGET).elf $(TARGET).3dsx
+
+-include $(BUILD)/*.d
