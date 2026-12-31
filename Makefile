@@ -13,18 +13,16 @@ ARCH        := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
 
 CFLAGS      := -g -Wall -O2
 CFLAGS      += -mword-relocations -ffunction-sections
-CFLAGS      += $(ARCH)
-CFLAGS      += -D__3DS__
+CFLAGS      += $(ARCH) -D__3DS__
 CFLAGS      += -I$(CTRULIB)/include
 
 LDFLAGS     := -specs=3dsx.specs -g $(ARCH)
 LDFLAGS     += -L$(CTRULIB)/lib
 LDFLAGS     += -Wl,-Map,$(TARGET).map
 
-LIBS        := -lctru -lm
+LIBS        := -lctru -lcitro3d -lm
 
-CFILES      := main.c
-OFILES      := $(BUILD)/main.o
+OFILES      := $(BUILD)/main.o $(BUILD)/graphics.o
 
 .PHONY: all clean
 
@@ -34,6 +32,9 @@ $(BUILD):
 	mkdir -p $(BUILD)
 
 $(BUILD)/main.o: main.c | $(BUILD)
+	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
+
+$(BUILD)/graphics.o: graphics.c graphics.h | $(BUILD)
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
 $(TARGET).elf: $(OFILES)
