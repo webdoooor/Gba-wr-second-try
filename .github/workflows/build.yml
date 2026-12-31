@@ -18,13 +18,14 @@ jobs:
 
       - name: Install Nintendo 3DS libraries
         run: |
-          sudo dkp-pacman -Sy --noconfirm 3ds-dev
+          dkp-pacman -Sy --noconfirm 3ds-dev
 
       - name: Build 3DS game
+        env:
+          DEVKITPRO: /opt/devkitpro
+          DEVKITARM: /opt/devkitpro/devkitARM
+          PATH: /opt/devkitpro/devkitARM/bin:/opt/devkitpro/tools/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
         run: |
-          export DEVKITPRO=/opt/devkitpro
-          export DEVKITARM=/opt/devkitpro/devkitARM
-          export PATH=$DEVKITARM/bin:$PATH
           make
 
       - name: Upload 3DS game
