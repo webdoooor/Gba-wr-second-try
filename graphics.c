@@ -1,4 +1,3 @@
-
 #include "graphics.h"
 #include <math.h>
 #include <string.h>
@@ -442,7 +441,7 @@ static void buildBastion(float x, float y, float z, float s)
         0.14f, 0.35f, 0.22f);
 
     addBox(x, y + 2.00f*s, z - 0.10f*s,
-        0.15f*s, 0.10f*s, 0.15f*s,
+        0.15f*s, 0.10f*s, 0.15f,
         0.15f, 0.95f, 0.40f);
 }
 
@@ -841,18 +840,28 @@ void graphicsDrawProjectile(float x, float y, float z)
     activeVertices = mechVertices;
     vertexCount = 0;
 
-    /* Bright cyan energy projectile */
+    /* Outer energy shell */
 
     addBox(
         x, y, z,
-        0.16f, 0.16f, 0.38f,
-        0.10f, 0.85f, 1.0f
+        0.13f, 0.13f, 0.32f,
+        0.05f, 0.45f, 1.0f
     );
 
+    /* Bright central core */
+
     addBox(
         x, y, z,
-        0.08f, 0.08f, 0.48f,
+        0.075f, 0.075f, 0.38f,
         0.65f, 1.0f, 1.0f
+    );
+
+    /* Energy trail */
+
+    addBox(
+        x, y, z + 0.42f,
+        0.045f, 0.045f, 0.28f,
+        0.10f, 0.65f, 1.0f
     );
 
     drawVertices(mechVertices, vertexCount);
@@ -877,22 +886,63 @@ void graphicsDrawExplosion(
     if (size > 1.5f)
         size = 1.5f;
 
-    /* Orange outer blast */
+    /* Outer orange blast */
 
     addBox(
         x, y, z,
         size, size, size,
-        1.0f, 0.30f, 0.04f
+        1.0f, 0.22f, 0.02f
     );
 
-    /* Yellow inner flash */
+    /* Yellow energy layer */
 
     addBox(
         x, y, z,
-        size * 0.55f,
-        size * 0.55f,
-        size * 0.55f,
-        1.0f, 0.85f, 0.15f
+        size * 0.70f,
+        size * 0.70f,
+        size * 0.70f,
+        1.0f, 0.55f, 0.05f
+    );
+
+    /* Bright center */
+
+    addBox(
+        x, y, z,
+        size * 0.35f,
+        size * 0.35f,
+        size * 0.35f,
+        1.0f, 0.95f, 0.45f
+    );
+
+    /* Horizontal blast streak */
+
+    addBeam(
+        x - size, y, z,
+        x + size, y, z,
+        size * 0.10f,
+        1.0f, 0.45f, 0.05f
+    );
+
+    /* Depth blast streak */
+
+    addBeam(
+        x, y, z - size,
+        x, y, z + size,
+        size * 0.10f,
+        1.0f, 0.65f, 0.10f
+    );
+
+    /* Diagonal blast streak */
+
+    addBeam(
+        x - size * 0.6f,
+        y + size * 0.6f,
+        z,
+        x + size * 0.6f,
+        y - size * 0.6f,
+        z,
+        size * 0.07f,
+        1.0f, 0.35f, 0.05f
     );
 
     drawVertices(mechVertices, vertexCount);
