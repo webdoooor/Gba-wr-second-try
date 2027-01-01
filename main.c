@@ -1,4 +1,3 @@
-
 #include <3ds.h>
 #include <stdio.h>
 #include <string.h>
@@ -34,6 +33,35 @@ static void initializePlayerMech(const GameState *game)
     playerMech.modelType = game->selectedRobot;
 
     cameraInit(&camera);
+    cameraUpdate(&camera, &playerMech);
+}
+
+/* =========================================
+   MOVEMENT INPUT
+   ========================================= */
+
+static u32 getMovementInput(u32 held)
+{
+    u32 movement = 0;
+
+    /*
+       Convert 3DS controls into the direction
+       bits expected by game.c.
+    */
+
+    if (held & KEY_UP)
+        movement |= (1u << 4);
+
+    if (held & KEY_DOWN)
+        movement |= (1u << 5);
+
+    if (held & KEY_LEFT)
+        movement |= (1u << 6);
+
+    if (held & KEY_RIGHT)
+        movement |= (1u << 7);
+
+    return movement;
 }
 
 /* =========================================
@@ -48,6 +76,7 @@ static void synchronizePlayer(const GameState *game)
     playerMech.x = game->playerX * speed;
     playerMech.z = game->playerZ * speed;
     playerMech.health = (float)game->playerHP;
+    playerMech.modelType = game->selectedRobot;
 
     cameraUpdate(&camera, &playerMech);
 }
@@ -114,6 +143,9 @@ static void drawBattle(const GameState *game)
 
     printf(" ABILITY: %s\n",
         game->abilityActive ? "ACTIVE" : "READY");
+
+    if (game->enemyHP <= 0)
+        printf("\n ENEMY DEFEATED!\n");
 }
 
 /* =========================================
@@ -129,6 +161,25 @@ static void drawSettings(void)
     printf("================================\n\n");
 
     printf(" B : RETURN TO HANGAR\n");
+}
+
+/* =========================================
+   BOTTOM SCREEN STATUS
+   ========================================= */
+
+static void drawStatus(const GameState *game)
+{
+    printf("\x1b[2J");
+
+    printf("MECH ARENA 3DS\n");
+    printf("----------------\n");
+
+    printf("SYSTEM ONLINE\n");
+    printf("ROBOT %d/%d\n",
+        game->selectedRobot + 1,
+        ROBOT_COUNT);
+
+    printf("GOLD: %d\n", game->gold);
 }
 
 /* =========================================
@@ -183,7 +234,10 @@ int main(void)
 
         case SCREEN_BATTLE:
 
-            updateMovement(&game, held);
+            updateMovement(
+                &game,
+                getMovementInput(held)
+            );
 
             synchronizePlayer(&game);
 
@@ -209,6 +263,10 @@ int main(void)
             break;
         }
 
+        /* =================================
+           3D BATTLE RENDERING
+           ================================= */
+
         if (game.screen == SCREEN_BATTLE &&
             graphicsReady) {
 
@@ -224,6 +282,8 @@ int main(void)
 
         } else {
 
+            /* Top screen interface */
+
             consoleSelect(&topScreen);
 
             if (game.screen == SCREEN_HANGAR)
@@ -235,16 +295,10 @@ int main(void)
             else
                 drawBattle(&game);
 
+            /* Bottom screen status */
+
             consoleSelect(&bottomScreen);
-
-            printf("\x1b[2J");
-            printf("MECH ARENA 3DS\n");
-            printf("----------------\n");
-            printf("SYSTEM ONLINE\n");
-
-            printf("ROBOT %d/%d\n",
-                game.selectedRobot + 1,
-                ROBOT_COUNT);
+            drawStatus(&game);
 
             gfxFlushBuffers();
             gfxSwapBuffers();
