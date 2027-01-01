@@ -1,13 +1,29 @@
+
 #include <3ds.h>
 #include <stdio.h>
 
 #include "game.h"
 #include "graphics.h"
 
-/* UI functions from ui.c */
+/* UI functions */
 void uiDrawHangar(const GameState *game);
 void uiDrawSettings(void);
 void uiDrawBattle(const GameState *game);
+
+/* Effects functions */
+void effectsInit(void);
+void effectsFire(float x, float y, float z,
+                 float tx, float ty, float tz);
+void effectsUpdate(void);
+
+int effectsGetProjectileCount(void);
+bool effectsGetProjectile(int index,
+                          float *x, float *y, float *z);
+
+int effectsGetExplosionCount(void);
+bool effectsGetExplosion(int index,
+                         float *x, float *y, float *z,
+                         float *size);
 
 /* Game state */
 static GameState game;
@@ -42,13 +58,11 @@ static u32 getMovementInput(u32 held)
 }
 
 /* =========================================
-   SYNCHRONIZE ROBOTS
+   ROBOT SYNCHRONIZATION
    ========================================= */
 
 static void synchronizeRobots(void)
 {
-    /* Player robot */
-
     playerMech.x = (float)game.playerX;
     playerMech.y = 0.0f;
     playerMech.z = (float)game.playerZ;
@@ -58,8 +72,6 @@ static void synchronizeRobots(void)
     playerMech.health = (float)game.playerHP;
     playerMech.modelType = game.selectedRobot;
 
-    /* Enemy robot */
-
     enemyMech.x = (float)game.enemyX;
     enemyMech.y = 0.0f;
     enemyMech.z = (float)game.enemyZ;
@@ -67,12 +79,35 @@ static void synchronizeRobots(void)
     enemyMech.rotation = 0.0f;
     enemyMech.scale = 0.85f;
     enemyMech.health = (float)game.enemyHP;
-
-    /* Use Scorpion as enemy model */
-
     enemyMech.modelType = 1;
 
     cameraUpdate(&camera, &playerMech);
+}
+
+/* =========================================
+   DRAW WEAPON EFFECTS
+   ========================================= */
+
+static void drawWeaponEffects(void)
+{
+    float x, y, z;
+    float size;
+
+    int projectileCount = effectsGetProjectileCount();
+
+    for (int i = 0; i < projectileCount; i++) {
+        if (effectsGetProjectile(i, &x, &y, &z)) {
+            graphicsDrawProjectile(x, y, z);
+        }
+    }
+
+    int explosionCount = effectsGetExplosionCount();
+
+    for (int i = 0; i < explosionCount; i++) {
+        if (effectsGetExplosion(i, &x, &y, &z, &size)) {
+            graphicsDrawExplosion(x, y, z, size);
+        }
+    }
 }
 
 /* =========================================
@@ -85,6 +120,7 @@ int main(void)
     consoleInit(GFX_BOTTOM, NULL);
 
     initGame(&game);
+    effectsInit();
 
     if (!graphicsInit()) {
         printf("GRAPHICS INITIALIZATION FAILED\n");
@@ -104,52 +140,55 @@ int main(void)
         if (pressed & KEY_START)
             break;
 
-        /* =================================
-           HANGAR
-           ================================= */
+        /* HANGAR */
 
         if (game.screen == SCREEN_HANGAR) {
-
             if (pressed & KEY_LEFT)
                 selectRobot(&game, -1);
 
             if (pressed & KEY_RIGHT)
                 selectRobot(&game, 1);
 
-            if (pressed & KEY_A)
+            if (pressed & KEY_A) {
                 startBattle(&game);
+                effectsInit();
+            }
 
             if (pressed & KEY_X)
                 game.screen = SCREEN_SETTINGS;
         }
 
-        /* =================================
-           SETTINGS
-           ================================= */
+        /* SETTINGS */
 
         else if (game.screen == SCREEN_SETTINGS) {
-
             if (pressed & KEY_B)
                 game.screen = SCREEN_HANGAR;
         }
 
-        /* =================================
-           BATTLE
-           ================================= */
+        /* BATTLE */
 
         else if (game.screen == SCREEN_BATTLE) {
-
             if (pressed & KEY_B)
                 game.screen = SCREEN_HANGAR;
 
             if (game.playerHP > 0 && game.enemyHP > 0) {
 
-                if (pressed & KEY_A)
+                if (pressed & KEY_A) {
+                    effectsFire(
+                        (float)game.playerX,
+                        1.2f,
+                        (float)game.playerZ - 0.8f,
+
+                        (float)game.enemyX,
+                        1.0f,
+                        (float)game.enemyZ
+                    );
+
                     fireWeapon(&game);
+                }
 
                 if (pressed & KEY_X)
-                    game.abilityActive =
-                        !game.abilityActive;
+                    game.abilityActive = !game.abilityActive;
 
                 updateMovement(
                     &game,
@@ -158,48 +197,36 @@ int main(void)
 
                 updateEnemy(&game);
             }
-        }
 
-        /* Update robot positions */
+            effectsUpdate();
+        }
 
         synchronizeRobots();
 
-        /* =================================
-           DRAW INTERFACE
-           ================================= */
+        /* Interface */
 
-        if (game.screen == SCREEN_HANGAR) {
+        if (game.screen == SCREEN_HANGAR)
             uiDrawHangar(&game);
-        }
 
-        else if (game.screen == SCREEN_SETTINGS) {
+        else if (game.screen == SCREEN_SETTINGS)
             uiDrawSettings();
-        }
 
-        else if (game.screen == SCREEN_BATTLE) {
+        else if (game.screen == SCREEN_BATTLE)
             uiDrawBattle(&game);
-        }
 
-        /* =================================
-           DRAW 3D WORLD
-           ================================= */
+        /* 3D WORLD */
 
         if (game.screen == SCREEN_BATTLE) {
-
             graphicsBeginFrame();
 
-            /* Battlefield */
-
             graphicsDrawArena(&arena);
-
-            /* Enemy robot */
 
             if (game.enemyHP > 0)
                 graphicsDrawMech(&enemyMech);
 
-            /* Player robot */
-
             graphicsDrawMech(&playerMech);
+
+            drawWeaponEffects();
 
             graphicsEndFrame();
         }
