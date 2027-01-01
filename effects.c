@@ -55,7 +55,7 @@ void effectsFire(float x, float y, float z,
                 .targetX = tx,
                 .targetY = ty,
                 .targetZ = tz,
-                .speed = 0.25f,
+                .speed = 0.34f,
                 .life = 60,
                 .active = true
             };
@@ -78,8 +78,8 @@ void effectsExplosion(float x, float y, float z)
                 .x = x,
                 .y = y,
                 .z = z,
-                .life = 45,
-                .size = 0.2f,
+                .life = 38,
+                .size = 0.16f,
                 .active = true
             };
 
@@ -136,7 +136,7 @@ void effectsUpdate(void)
             continue;
 
         e->life--;
-        e->size += 0.025f;
+        e->size += 0.032f;
 
         if (e->life <= 0)
             e->active = false;

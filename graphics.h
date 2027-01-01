@@ -18,6 +18,9 @@ typedef struct {
     float scale;
     float health;
     int modelType;
+    float animationPhase;
+    float moveAmount;
+    float recoil;
 } MechModel;
 
 typedef struct {

@@ -87,6 +87,9 @@ void uiDrawBattle(const GameState *game)
 
     drawHealthBar("ENEMY HP", game->enemyHP, 150);
 
+    printf(" WEAPON SLOT: %d\n", game->weaponSlot + 1);
+    printf(" RELOAD:      %s\n", game->weaponCooldown ? "RECHARGING" : "READY");
+    printf(" ABILITY:     %s\n", game->abilityActive ? "ACTIVE" : "READY");
     printf(" SHOTS FIRED: %d\n", game->shotsFired);
     printf(" KILLS:       %d\n", game->kills);
     printf(" GOLD:        %d\n\n", game->gold);
@@ -101,5 +104,6 @@ void uiDrawBattle(const GameState *game)
     printf("\n D-PAD : MOVE\n");
     printf(" A     : FIRE\n");
     printf(" X     : ABILITY\n");
+    printf(" Y     : SWITCH WEAPON\n");
     printf(" B     : HANGAR\n");
 }

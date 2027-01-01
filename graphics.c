@@ -5,7 +5,7 @@
 extern const unsigned char _binary_vshader_shbin_start[];
 extern const unsigned char _binary_vshader_shbin_end[];
 
-#define MAX_VERTICES 3600
+#define MAX_VERTICES 12000
 #define PI 3.14159265358979323846f
 
 typedef struct {
@@ -178,16 +178,16 @@ static void buildArena(const Arena3D *arena)
     float d = arena->depth * 0.5f;
 
     addBox(0, -0.25f, 0, w, 0.25f, d,
-           0.17f, 0.20f, 0.25f);
+           0.10f, 0.20f, 0.13f);
 
     for (int i = -8; i <= 8; i++) {
         addBox((float)i, 0.015f, 0,
                0.025f, 0.012f, d - 0.5f,
-               0.25f, 0.31f, 0.37f);
+               0.18f, 0.34f, 0.22f);
 
         addBox(0, 0.016f, (float)i,
                w - 0.5f, 0.012f, 0.025f,
-               0.25f, 0.31f, 0.37f);
+               0.18f, 0.34f, 0.22f);
     }
 
     addBox(0, 0.65f, -d, w, 0.65f, 0.25f,
@@ -246,6 +246,19 @@ static void buildArena(const Arena3D *arena)
 
     addBox(-5, 0.45f, 5, 0.35f, 0.45f, 1.4f,
            0.27f, 0.32f, 0.38f);
+
+    /* Industrial cover, towers and illuminated beacon pylons. */
+    for (int i = 0; i < 4; i++) {
+        float px = (i & 1) ? 7.0f : -7.0f;
+        float pz = (i & 2) ? 4.5f : -4.5f;
+        addBox(px, 1.0f, pz, 0.55f, 1.0f, 0.55f, 0.20f, 0.27f, 0.31f);
+        addBox(px, 2.05f, pz, 0.22f, 0.08f, 0.22f, 0.10f, 0.85f, 0.55f);
+        addBox(px, 0.22f, pz, 0.85f, 0.22f, 0.85f, 0.28f, 0.32f, 0.34f);
+    }
+    for (int i = -6; i <= 6; i += 3) {
+        addBox((float)i, 0.035f, -3.0f, 0.75f, 0.025f, 0.035f, 0.65f, 0.55f, 0.18f);
+        addBox((float)i, 0.035f,  3.0f, 0.75f, 0.025f, 0.035f, 0.65f, 0.55f, 0.18f);
+    }
 }
 
 /* =========================================
@@ -598,6 +611,8 @@ static void buildMech(const MechModel *mech)
     float y = mech->y;
     float z = mech->z;
     float s = mech->scale;
+    float bob = sinf(mech->animationPhase) * 0.045f * mech->moveAmount;
+    y += bob;
 
     if (s <= 0)
         s = 1;
@@ -610,6 +625,17 @@ static void buildMech(const MechModel *mech)
     case 4: buildTitan(x, y, z, s); break;
     default: buildIronclad(x, y, z, s); break;
     }
+
+    /* Shared twin weapon mounts make every chassis visibly armed. */
+    float kick = mech->recoil * 0.16f * s;
+    addBox(x - 0.82f*s, y + 1.42f*s, z - 0.12f*s + kick,
+           0.24f*s, 0.20f*s, 0.34f*s, 0.12f, 0.15f, 0.19f);
+    addBox(x - 0.82f*s, y + 1.42f*s, z - 0.52f*s + kick,
+           0.13f*s, 0.13f*s, 0.34f*s, 0.35f, 0.42f, 0.48f);
+    addBox(x + 0.82f*s, y + 1.42f*s, z - 0.12f*s + kick,
+           0.24f*s, 0.20f*s, 0.34f*s, 0.12f, 0.15f, 0.19f);
+    addBox(x + 0.82f*s, y + 1.42f*s, z - 0.52f*s + kick,
+           0.13f*s, 0.13f*s, 0.34f*s, 0.35f, 0.42f, 0.48f);
 }
 
 /* =========================================
@@ -959,14 +985,15 @@ void graphicsBeginFrame(void)
 
     C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
 
+    C3D_FrameDrawOn(topTarget);
+
+    /* Reverse-Z projection is paired with GEQUAL and a zero depth clear. */
     C3D_RenderTargetClear(
         topTarget,
         C3D_CLEAR_ALL,
-        0x263647FF,
+        0x17251DFF,
         0
     );
-
-    C3D_FrameDrawOn(topTarget);
 }
 
 void graphicsEndFrame(void)

@@ -68,6 +68,9 @@ static void synchronizeRobots(void)
     playerMech.z = (float)game.playerZ;
 
     playerMech.rotation = 0.0f;
+    playerMech.animationPhase = (float)game.animationTick * 0.12f;
+    playerMech.moveAmount = 1.0f;
+    playerMech.recoil = (game.weaponCooldown > 12) ? 1.0f : 0.0f;
     playerMech.scale = 1.0f;
     playerMech.health = (float)game.playerHP;
     playerMech.modelType = game.selectedRobot;
@@ -77,6 +80,9 @@ static void synchronizeRobots(void)
     enemyMech.z = (float)game.enemyZ;
 
     enemyMech.rotation = 0.0f;
+    enemyMech.animationPhase = (float)game.animationTick * 0.09f + 1.0f;
+    enemyMech.moveAmount = 0.65f;
+    enemyMech.recoil = 0.0f;
     enemyMech.scale = 0.85f;
     enemyMech.health = (float)game.enemyHP;
     enemyMech.modelType = 1;
@@ -173,22 +179,30 @@ int main(void)
 
             if (game.playerHP > 0 && game.enemyHP > 0) {
 
-                if (pressed & KEY_A) {
+                if (pressed & KEY_Y)
+                    game.weaponSlot = (game.weaponSlot + 1) & 1;
+
+                if ((pressed & KEY_A) && game.weaponCooldown == 0) {
                     effectsFire(
                         (float)game.playerX,
                         1.2f,
                         (float)game.playerZ - 0.8f,
-
                         (float)game.enemyX,
                         1.0f,
                         (float)game.enemyZ
                     );
-
                     fireWeapon(&game);
                 }
 
-                if (pressed & KEY_X)
+                if (pressed & KEY_X) {
                     game.abilityActive = !game.abilityActive;
+                    if (game.abilityActive) game.abilityTimer = 180;
+                }
+
+                if (game.weaponCooldown > 0) game.weaponCooldown--;
+                if (game.abilityTimer > 0 && --game.abilityTimer == 0)
+                    game.abilityActive = false;
+                game.animationTick++;
 
                 updateMovement(
                     &game,

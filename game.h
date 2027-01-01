@@ -37,6 +37,12 @@ typedef struct {
     int enemyAttackTimer;
 
     bool abilityActive;
+    int weaponSlot;
+    int playerMoveTimer;
+    int enemyMoveTimer;
+    int weaponCooldown;
+    int abilityTimer;
+    int animationTick;
 } GameState;
 
 #define ROBOT_COUNT 5
