@@ -1,67 +1,22 @@
-
 #include "game.h"
+#include <stdlib.h>
 
-/* =========================================
-   MECH ARENA 3DS
-   GAME SYSTEM
-   ========================================= */
-
-/* Robot database */
 const Robot robots[ROBOT_COUNT] = {
-
-    {
-        "IRONCLAD",
-        120,
-        5,
-        25,
-        "FORTRESS"
-    },
-
-    {
-        "SCORPION",
-        90,
-        9,
-        30,
-        "AMBUSH"
-    },
-
-    {
-        "BASTION",
-        150,
-        3,
-        20,
-        "SHIELD"
-    },
-
-    {
-        "RAVAGER",
-        110,
-        7,
-        35,
-        "BERSERK"
-    },
-
-    {
-        "TITAN-X",
-        180,
-        2,
-        40,
-        "OVERLOAD"
-    }
+    {"IRONCLAD",120,5,25,"FORTRESS"},
+    {"SCORPION",90,9,30,"AMBUSH"},
+    {"BASTION",150,3,20,"SHIELD"},
+    {"RAVAGER",110,7,35,"BERSERK"},
+    {"TITAN-X",180,2,40,"OVERLOAD"}
 };
 
-/* Initialize game */
 void initGame(GameState *game)
 {
     *game = (GameState){0};
-
     game->screen = SCREEN_HANGAR;
     game->gold = 1000;
-
     game->playerHP = robots[0].health;
 }
 
-/* Select robot */
 void selectRobot(GameState *game, int direction)
 {
     game->selectedRobot += direction;
@@ -75,14 +30,10 @@ void selectRobot(GameState *game, int direction)
     game->playerHP = robots[game->selectedRobot].health;
 }
 
-/* Start battle */
 void startBattle(GameState *game)
 {
     game->screen = SCREEN_BATTLE;
-
-    game->playerHP =
-        robots[game->selectedRobot].health;
-
+    game->playerHP = robots[game->selectedRobot].health;
     game->enemyHP = 150;
 
     game->shotsFired = 0;
@@ -91,17 +42,19 @@ void startBattle(GameState *game)
     game->playerX = 0;
     game->playerZ = 0;
 
+    game->enemyX = 5;
+    game->enemyZ = 5;
+    game->enemyAttackTimer = 0;
+
     game->abilityActive = false;
 }
 
-/* Fire weapon */
 void fireWeapon(GameState *game)
 {
     if (game->enemyHP <= 0)
         return;
 
-    game->enemyHP -=
-        robots[game->selectedRobot].damage;
+    game->enemyHP -= robots[game->selectedRobot].damage;
 
     if (game->enemyHP < 0)
         game->enemyHP = 0;
@@ -114,7 +67,6 @@ void fireWeapon(GameState *game)
     }
 }
 
-/* Movement */
 void updateMovement(GameState *game, uint32_t held)
 {
     if (held & (1u << 4))
@@ -128,4 +80,40 @@ void updateMovement(GameState *game, uint32_t held)
 
     if (held & (1u << 7))
         game->playerX++;
+}
+
+void updateEnemy(GameState *game)
+{
+    if (game->screen != SCREEN_BATTLE ||
+        game->enemyHP <= 0 ||
+        game->playerHP <= 0)
+        return;
+
+    int dx = game->playerX - game->enemyX;
+    int dz = game->playerZ - game->enemyZ;
+
+    if (dx > 0)
+        game->enemyX++;
+    else if (dx < 0)
+        game->enemyX--;
+
+    if (dz > 0)
+        game->enemyZ++;
+    else if (dz < 0)
+        game->enemyZ--;
+
+    if (abs(dx) + abs(dz) <= 1) {
+        game->enemyAttackTimer++;
+
+        if (game->enemyAttackTimer >= 60) {
+            game->playerHP -= 10;
+
+            if (game->playerHP < 0)
+                game->playerHP = 0;
+
+            game->enemyAttackTimer = 0;
+        }
+    } else {
+        game->enemyAttackTimer = 0;
+    }
 }
