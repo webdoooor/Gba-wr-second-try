@@ -6,7 +6,8 @@
 extern const unsigned char _binary_vshader_shbin_start[];
 extern const unsigned char _binary_vshader_shbin_end[];
 
-#define MAX_VERTICES 1200
+#define MAX_VERTICES 3600
+#define PI 3.14159265358979323846f
 
 typedef struct {
     float x, y, z;
@@ -31,7 +32,7 @@ static int vertexCount;
 static Camera3D activeCamera;
 
 /* =========================================
-   VERTEX CREATION
+   VERTEX SYSTEM
    ========================================= */
 
 static void addVertex(
@@ -53,25 +54,41 @@ static void addTriangle(Vertex a, Vertex b, Vertex c)
     addVertex(c.x,c.y,c.z,c.r,c.g,c.b);
 }
 
-static void addBox(
+static void addBoxRot(
     float x, float y, float z,
     float sx, float sy, float sz,
+    float angle,
     float r, float g, float b)
 {
-    float x0 = x-sx, x1 = x+sx;
-    float y0 = y-sy, y1 = y+sy;
-    float z0 = z-sz, z1 = z+sz;
+    float c = cosf(angle);
+    float s = sinf(angle);
 
-    Vertex p[8] = {
-        {x0,y0,z0,r,g,b},
-        {x1,y0,z0,r,g,b},
-        {x1,y1,z0,r,g,b},
-        {x0,y1,z0,r,g,b},
-        {x0,y0,z1,r,g,b},
-        {x1,y0,z1,r,g,b},
-        {x1,y1,z1,r,g,b},
-        {x0,y1,z1,r,g,b}
+    Vertex p[8];
+
+    float px[8] = {
+        -sx, sx, sx, -sx,
+        -sx, sx, sx, -sx
     };
+
+    float py[8] = {
+        -sy, -sy, sy, sy,
+        -sy, -sy, sy, sy
+    };
+
+    float pz[8] = {
+        -sz, -sz, -sz, -sz,
+        sz, sz, sz, sz
+    };
+
+    for (int i=0; i<8; i++) {
+        p[i].x = x + px[i]*c + pz[i]*s;
+        p[i].y = y + py[i];
+        p[i].z = z - px[i]*s + pz[i]*c;
+
+        p[i].r = r;
+        p[i].g = g;
+        p[i].b = b;
+    }
 
     int faces[12][3] = {
         {0,1,2},{0,2,3},
@@ -82,12 +99,70 @@ static void addBox(
         {1,5,6},{1,6,2}
     };
 
-    for (int i=0; i<12; i++)
+    for (int i=0; i<12; i++) {
         addTriangle(
             p[faces[i][0]],
             p[faces[i][1]],
-            p[faces[i][2]]);
+            p[faces[i][2]]
+        );
+    }
 }
+
+static void addBox(
+    float x, float y, float z,
+    float sx, float sy, float sz,
+    float r, float g, float b)
+{
+    addBoxRot(
+        x,y,z,
+        sx,sy,sz,
+        0.0f,
+        r,g,b
+    );
+}
+
+/* Connects two mechanical parts with a beam. */
+
+static void addBeam(
+    float x1, float y1, float z1,
+    float x2, float y2, float z2,
+    float width,
+    float r, float g, float b)
+{
+    float dx = x2-x1;
+    float dz = z2-z1;
+
+    float length = sqrtf(dx*dx+dz*dz);
+
+    float angle = atan2f(dx,dz);
+
+    addBoxRot(
+        (x1+x2)*0.5f,
+        (y1+y2)*0.5f,
+        (z1+z2)*0.5f,
+        width,
+        fabsf(y2-y1)*0.5f+width,
+        length*0.5f+width,
+        angle,
+        r,g,b
+    );
+}
+
+/* =========================================
+   MATERIAL COLORS
+   ========================================= */
+
+#define METAL_R 0.22f
+#define METAL_G 0.25f
+#define METAL_B 0.30f
+
+#define DARK_R 0.08f
+#define DARK_G 0.10f
+#define DARK_B 0.13f
+
+#define LIGHT_R 0.65f
+#define LIGHT_G 0.70f
+#define LIGHT_B 0.76f
 
 /* =========================================
    ARENA
@@ -100,80 +175,676 @@ static void buildArena(const Arena3D *arena)
     float w = arena->width*0.5f;
     float d = arena->depth*0.5f;
 
-    addBox(0,-0.25f,0,w,0.25f,d,
-           0.20f,0.25f,0.29f);
+    addBox(
+        0,-0.25f,0,
+        w,0.25f,d,
+        0.20f,0.25f,0.29f
+    );
 
-    addBox(-w+1.5f,0.8f,-d+1.5f,
-           1,0.8f,1,0.30f,0.36f,0.42f);
+    /* Outer arena structures */
 
-    addBox(w-1.5f,0.8f,-d+1.5f,
-           1,0.8f,1,0.30f,0.36f,0.42f);
+    addBox(
+        -w+1.5f,0.8f,-d+1.5f,
+        1,0.8f,1,
+        0.30f,0.36f,0.42f
+    );
 
-    addBox(-w+1.5f,0.8f,d-1.5f,
-           1,0.8f,1,0.30f,0.36f,0.42f);
+    addBox(
+        w-1.5f,0.8f,-d+1.5f,
+        1,0.8f,1,
+        0.30f,0.36f,0.42f
+    );
 
-    addBox(w-1.5f,0.8f,d-1.5f,
-           1,0.8f,1,0.30f,0.36f,0.42f);
+    addBox(
+        -w+1.5f,0.8f,d-1.5f,
+        1,0.8f,1,
+        0.30f,0.36f,0.42f
+    );
 
-    addBox(0,0.1f,0,2,0.1f,2,
-           0.1f,0.65f,0.9f);
+    addBox(
+        w-1.5f,0.8f,d-1.5f,
+        1,0.8f,1,
+        0.30f,0.36f,0.42f
+    );
+
+    /* Beacon platform */
+
+    addBox(
+        0,0.1f,0,
+        2,0.1f,2,
+        0.1f,0.65f,0.9f
+    );
+
+    addBox(
+        0,0.25f,0,
+        1.3f,0.06f,1.3f,
+        0.1f,0.25f,0.8f
+    );
+
+    /* Cover structures */
+
+    addBox(
+        -5,0.6f,0,
+        1.2f,0.6f,1.5f,
+        0.32f,0.37f,0.42f
+    );
+
+    addBox(
+        5,0.6f,0,
+        1.2f,0.6f,1.5f,
+        0.32f,0.37f,0.42f
+    );
 }
 
 /* =========================================
-   SIX-LEGGED MECH
+   ROBOT 0
+   IRONCLAD - SPIDER ASSAULT MECH
+   ========================================= */
+
+static void buildIronclad(float x,float y,float z,float s)
+{
+    float r=0.18f;
+    float g=0.52f;
+    float b=0.78f;
+
+    /* Central armoured body */
+
+    addBox(x,y+0.95f*s,z,
+        0.85f*s,0.35f*s,0.85f*s,
+        r,g,b);
+
+    /* Front armour */
+
+    addBox(x,y+1.05f*s,z-0.72f*s,
+        0.65f*s,0.24f*s,0.18f*s,
+        0.10f,0.32f,0.55f);
+
+    /* Top armour */
+
+    addBox(x,y+1.34f*s,z,
+        0.58f*s,0.12f*s,0.58f*s,
+        0.12f,0.34f,0.58f);
+
+    /* Central sensor */
+
+    addBox(x,y+1.52f*s,z-0.15f*s,
+        0.22f*s,0.13f*s,0.22f*s,
+        0.10f,0.85f,1.0f);
+
+    /* Six articulated legs */
+
+    for (int i=0;i<6;i++) {
+
+        float side=(i%2==0)?-1.0f:1.0f;
+        float row=(float)(i/2)-1.0f;
+
+        float hipX=x+side*0.65f*s;
+        float hipZ=z+row*0.48f*s;
+
+        float kneeX=x+side*1.25f*s;
+        float kneeZ=z+row*0.75f*s;
+
+        float footX=x+side*1.55f*s;
+        float footZ=z+row*0.90f*s;
+
+        addBox(
+            hipX,y+0.95f*s,hipZ,
+            0.20f*s,0.20f*s,0.20f*s,
+            METAL_R,METAL_G,METAL_B
+        );
+
+        addBeam(
+            hipX,y+0.90f*s,hipZ,
+            kneeX,y+0.55f*s,kneeZ,
+            0.13f*s,
+            0.35f,0.39f,0.45f
+        );
+
+        addBox(
+            kneeX,y+0.55f*s,kneeZ,
+            0.19f*s,0.18f*s,0.19f*s,
+            0.10f,0.14f,0.19f
+        );
+
+        addBeam(
+            kneeX,y+0.55f*s,kneeZ,
+            footX,y+0.12f*s,footZ,
+            0.10f*s,
+            0.45f,0.50f,0.56f
+        );
+
+        addBox(
+            footX,y+0.10f*s,footZ,
+            0.20f*s,0.09f*s,0.22f*s,
+            0.12f,0.15f,0.19f
+        );
+    }
+
+    /* Weapon mounts */
+
+    addBox(
+        x-0.48f*s,y+1.40f*s,z-0.25f*s,
+        0.18f*s,0.18f*s,0.32f*s,
+        0.13f,0.16f,0.20f
+    );
+
+    addBox(
+        x-0.48f*s,y+1.40f*s,z-0.65f*s,
+        0.12f*s,0.12f*s,0.25f*s,
+        LIGHT_R,LIGHT_G,LIGHT_B
+    );
+
+    addBox(
+        x+0.48f*s,y+1.40f*s,z-0.25f*s,
+        0.18f*s,0.18f*s,0.32f*s,
+        0.13f,0.16f,0.20f
+    );
+
+    addBox(
+        x+0.48f*s,y+1.40f*s,z-0.65f*s,
+        0.12f*s,0.12f*s,0.25f*s,
+        LIGHT_R,LIGHT_G,LIGHT_B
+    );
+}
+
+/* =========================================
+   ROBOT 1
+   SCORPION - TRACKED COMBAT MECH
+   ========================================= */
+
+static void buildScorpion(float x,float y,float z,float s)
+{
+    /* Main chassis */
+
+    addBox(
+        x,y+0.65f*s,z,
+        0.95f*s,0.35f*s,1.0f*s,
+        0.75f,0.29f,0.12f
+    );
+
+    /* Armoured front */
+
+    addBox(
+        x,y+0.70f*s,z-0.85f*s,
+        0.75f*s,0.28f*s,0.20f*s,
+        0.90f,0.40f,0.12f
+    );
+
+    /* Tracks */
+
+    addBox(
+        x-0.90f*s,y+0.35f*s,z,
+        0.25f*s,0.32f*s,1.15f*s,
+        0.12f,0.14f,0.17f
+    );
+
+    addBox(
+        x+0.90f*s,y+0.35f*s,z,
+        0.25f*s,0.32f*s,1.15f*s,
+        0.12f,0.14f,0.17f
+    );
+
+    /* Track armor */
+
+    addBox(
+        x-0.91f*s,y+0.55f*s,z,
+        0.28f*s,0.12f*s,0.95f*s,
+        0.35f,0.37f,0.40f
+    );
+
+    addBox(
+        x+0.91f*s,y+0.55f*s,z,
+        0.28f*s,0.12f*s,0.95f*s,
+        0.35f,0.37f,0.40f
+    );
+
+    /* Turret */
+
+    addBox(
+        x,y+1.15f*s,z+0.05f*s,
+        0.60f*s,0.28f*s,0.60f*s,
+        0.85f,0.34f,0.12f
+    );
+
+    /* Turret top */
+
+    addBox(
+        x,y+1.43f*s,z+0.05f*s,
+        0.42f*s,0.10f*s,0.40f*s,
+        0.56f,0.22f,0.10f
+    );
+
+    /* Main cannon */
+
+    addBox(
+        x,y+1.20f*s,z-0.85f*s,
+        0.16f*s,0.16f*s,0.65f*s,
+        0.18f,0.20f,0.25f
+    );
+
+    addBox(
+        x,y+1.20f*s,z-1.43f*s,
+        0.22f*s,0.20f*s,0.18f*s,
+        0.10f,0.12f,0.16f
+    );
+
+    /* Secondary weapon */
+
+    addBox(
+        x+0.50f*s,y+1.30f*s,z-0.35f*s,
+        0.15f*s,0.15f*s,0.45f*s,
+        0.35f,0.38f,0.42f
+    );
+
+    /* Rear engine */
+
+    addBox(
+        x,y+0.95f*s,z+0.85f*s,
+        0.45f*s,0.20f*s,0.20f*s,
+        0.12f,0.18f,0.24f
+    );
+}
+
+/* =========================================
+   ROBOT 2
+   BASTION - QUADRUPED DEFENDER
+   ========================================= */
+
+static void buildBastion(float x,float y,float z,float s)
+{
+    float r=0.20f;
+    float g=0.65f;
+    float b=0.35f;
+
+    /* Main body */
+
+    addBox(
+        x,y+1.05f*s,z,
+        0.85f*s,0.42f*s,1.05f*s,
+        r,g,b
+    );
+
+    /* Front shield armour */
+
+    addBox(
+        x,y+1.15f*s,z-0.95f*s,
+        0.85f*s,0.42f*s,0.18f*s,
+        0.12f,0.42f,0.23f
+    );
+
+    /* Upper armour */
+
+    addBox(
+        x,y+1.52f*s,z,
+        0.65f*s,0.12f*s,0.75f*s,
+        0.14f,0.48f,0.27f
+    );
+
+    /* Four heavy legs */
+
+    for (int i=0;i<4;i++) {
+
+        float side=(i%2==0)?-1.0f:1.0f;
+        float front=(i<2)?-1.0f:1.0f;
+
+        float hipX=x+side*0.62f*s;
+        float hipZ=z+front*0.65f*s;
+
+        float kneeX=x+side*0.85f*s;
+        float kneeZ=z+front*0.85f*s;
+
+        float footX=x+side*0.95f*s;
+        float footZ=z+front*1.05f*s;
+
+        addBox(
+            hipX,y+0.95f*s,hipZ,
+            0.23f*s,0.25f*s,0.23f*s,
+            0.12f,0.16f,0.18f
+        );
+
+        addBeam(
+            hipX,y+0.90f*s,hipZ,
+            kneeX,y+0.52f*s,kneeZ,
+            0.20f*s,
+            0.32f,0.38f,0.42f
+        );
+
+        addBox(
+            kneeX,y+0.52f*s,kneeZ,
+            0.23f*s,0.22f*s,0.23f*s,
+            0.12f,0.17f,0.19f
+        );
+
+        addBeam(
+            kneeX,y+0.52f*s,kneeZ,
+            footX,y+0.12f*s,footZ,
+            0.15f*s,
+            0.42f,0.47f,0.48f
+        );
+
+        addBox(
+            footX,y+0.10f*s,footZ,
+            0.28f*s,0.12f*s,0.28f*s,
+            0.12f,0.17f,0.19f
+        );
+    }
+
+    /* Defensive side plates */
+
+    addBox(
+        x-0.92f*s,y+1.05f*s,z,
+        0.12f*s,0.40f*s,0.65f*s,
+        0.12f,0.35f,0.21f
+    );
+
+    addBox(
+        x+0.92f*s,y+1.05f*s,z,
+        0.12f*s,0.40f*s,0.65f*s,
+        0.12f,0.35f,0.21f
+    );
+
+    /* Turret */
+
+    addBox(
+        x,y+1.75f*s,z,
+        0.38f*s,0.22f*s,0.38f*s,
+        0.14f,0.35f,0.22f
+    );
+
+    /* Energy sensor */
+
+    addBox(
+        x,y+2.00f*s,z-0.10f*s,
+        0.15f*s,0.10f*s,0.15f*s,
+        0.15f,0.95f,0.40f
+    );
+}
+
+/* =========================================
+   ROBOT 3
+   RAVAGER - FLOATING ASSAULT MECH
+   ========================================= */
+
+static void buildRavager(float x,float y,float z,float s)
+{
+    float r=0.65f;
+    float g=0.20f;
+    float b=0.58f;
+
+    /* Central floating chassis */
+
+    addBox(
+        x,y+1.25f*s,z,
+        0.75f*s,0.38f*s,0.80f*s,
+        r,g,b
+    );
+
+    /* Lower engine */
+
+    addBox(
+        x,y+0.80f*s,z,
+        0.50f*s,0.20f*s,0.55f*s,
+        0.18f,0.13f,0.23f
+    );
+
+    /* Front armour */
+
+    addBox(
+        x,y+1.30f*s,z-0.72f*s,
+        0.55f*s,0.22f*s,0.16f*s,
+        0.38f,0.12f,0.38f
+    );
+
+    /* Left weapon pod */
+
+    addBox(
+        x-0.95f*s,y+1.35f*s,z,
+        0.32f*s,0.28f*s,0.48f*s,
+        0.38f,0.16f,0.42f
+    );
+
+    addBox(
+        x-0.95f*s,y+1.35f*s,z-0.48f*s,
+        0.15f*s,0.15f*s,0.35f*s,
+        0.16f,0.18f,0.22f
+    );
+
+    /* Right weapon pod */
+
+    addBox(
+        x+0.95f*s,y+1.35f*s,z,
+        0.32f*s,0.28f*s,0.48f*s,
+        0.38f,0.16f,0.42f
+    );
+
+    addBox(
+        x+0.95f*s,y+1.35f*s,z-0.48f*s,
+        0.15f*s,0.15f*s,0.35f*s,
+        0.16f,0.18f,0.22f
+    );
+
+    /* Side support arms */
+
+    addBeam(
+        x-0.55f*s,y+1.20f*s,z,
+        x-0.85f*s,y+1.25f*s,z,
+        0.14f*s,
+        0.30f,0.32f,0.38f
+    );
+
+    addBeam(
+        x+0.55f*s,y+1.20f*s,z,
+        x+0.85f*s,y+1.25f*s,z,
+        0.14f*s,
+        0.30f,0.32f,0.38f
+    );
+
+    /* Sensor */
+
+    addBox(
+        x,y+1.75f*s,z-0.15f*s,
+        0.20f*s,0.15f*s,0.20f*s,
+        0.10f,0.90f,1.0f
+    );
+
+    /* Hover engine housings */
+
+    addBox(
+        x-0.55f*s,y+0.60f*s,z+0.30f*s,
+        0.25f*s,0.16f*s,0.30f*s,
+        0.12f,0.15f,0.20f
+    );
+
+    addBox(
+        x+0.55f*s,y+0.60f*s,z+0.30f*s,
+        0.25f*s,0.16f*s,0.30f*s,
+        0.12f,0.15f,0.20f
+    );
+}
+
+/* =========================================
+   ROBOT 4
+   TITAN-X - HEAVY SIEGE MECH
+   ========================================= */
+
+static void buildTitan(float x,float y,float z,float s)
+{
+    float r=0.75f;
+    float g=0.62f;
+    float b=0.12f;
+
+    /* Massive central chassis */
+
+    addBox(
+        x,y+1.15f*s,z,
+        1.05f*s,0.50f*s,1.00f*s,
+        r,g,b
+    );
+
+    /* Front reinforced plate */
+
+    addBox(
+        x,y+1.15f*s,z-0.95f*s,
+        0.85f*s,0.38f*s,0.20f*s,
+        0.45f,0.38f,0.10f
+    );
+
+    /* Upper armour */
+
+    addBox(
+        x,y+1.65f*s,z+0.05f*s,
+        0.75f*s,0.18f*s,0.75f*s,
+        0.55f,0.46f,0.10f
+    );
+
+    /* Heavy side armour */
+
+    addBox(
+        x-1.05f*s,y+1.10f*s,z,
+        0.18f*s,0.45f*s,0.70f*s,
+        0.45f,0.38f,0.12f
+    );
+
+    addBox(
+        x+1.05f*s,y+1.10f*s,z,
+        0.18f*s,0.45f*s,0.70f*s,
+        0.45f,0.38f,0.12f
+    );
+
+    /* Four support legs */
+
+    for (int i=0;i<4;i++) {
+
+        float side=(i%2==0)?-1.0f:1.0f;
+        float front=(i<2)?-1.0f:1.0f;
+
+        float hipX=x+side*0.80f*s;
+        float hipZ=z+front*0.65f*s;
+
+        float kneeX=x+side*1.10f*s;
+        float kneeZ=z+front*0.90f*s;
+
+        float footX=x+side*1.20f*s;
+        float footZ=z+front*1.05f*s;
+
+        addBox(
+            hipX,y+0.95f*s,hipZ,
+            0.28f*s,0.28f*s,0.28f*s,
+            0.20f,0.22f,0.24f
+        );
+
+        addBeam(
+            hipX,y+0.90f*s,hipZ,
+            kneeX,y+0.48f*s,kneeZ,
+            0.23f*s,
+            0.38f,0.40f,0.43f
+        );
+
+        addBox(
+            kneeX,y+0.48f*s,kneeZ,
+            0.27f*s,0.25f*s,0.27f*s,
+            0.18f,0.20f,0.23f
+        );
+
+        addBeam(
+            kneeX,y+0.48f*s,kneeZ,
+            footX,y+0.12f*s,footZ,
+            0.18f*s,
+            0.42f,0.45f,0.48f
+        );
+
+        addBox(
+            footX,y+0.10f*s,footZ,
+            0.35f*s,0.13f*s,0.35f*s,
+            0.16f,0.18f,0.21f
+        );
+    }
+
+    /* Twin siege cannons */
+
+    addBox(
+        x-0.52f*s,y+1.75f*s,z-0.65f*s,
+        0.20f*s,0.20f*s,0.65f*s,
+        0.18f,0.20f,0.23f
+    );
+
+    addBox(
+        x-0.52f*s,y+1.75f*s,z-1.25f*s,
+        0.25f*s,0.22f*s,0.18f*s,
+        0.10f,0.12f,0.15f
+    );
+
+    addBox(
+        x+0.52f*s,y+1.75f*s,z-0.65f*s,
+        0.20f*s,0.20f*s,0.65f*s,
+        0.18f,0.20f,0.23f
+    );
+
+    addBox(
+        x+0.52f*s,y+1.75f*s,z-1.25f*s,
+        0.25f*s,0.22f*s,0.18f*s,
+        0.10f,0.12f,0.15f
+    );
+
+    /* Central targeting sensor */
+
+    addBox(
+        x,y+2.00f*s,z-0.20f*s,
+        0.20f*s,0.15f*s,0.20f*s,
+        0.95f,0.15f,0.10f
+    );
+
+    /* Rear engine block */
+
+    addBox(
+        x,y+1.20f*s,z+0.95f*s,
+        0.65f*s,0.28f*s,0.22f*s,
+        0.16f,0.18f,0.21f
+    );
+}
+
+/* =========================================
+   ROBOT MODEL SELECTOR
    ========================================= */
 
 static void buildMech(const MechModel *mech)
 {
-    vertexCount = 0;
+    vertexCount=0;
 
     float x=mech->x;
     float y=mech->y;
     float z=mech->z;
     float s=mech->scale;
 
-    float r=0.20f,g=0.55f,b=0.85f;
+    if (s<=0.0f)
+        s=1.0f;
 
-    if (mech->modelType==1) {
-        r=0.85f; g=0.35f; b=0.15f;
-    } else if (mech->modelType==2) {
-        r=0.25f; g=0.75f; b=0.35f;
-    } else if (mech->modelType==3) {
-        r=0.75f; g=0.25f; b=0.65f;
-    } else if (mech->modelType==4) {
-        r=0.85f; g=0.75f; b=0.20f;
+    switch (mech->modelType) {
+
+    case 0:
+        buildIronclad(x,y,z,s);
+        break;
+
+    case 1:
+        buildScorpion(x,y,z,s);
+        break;
+
+    case 2:
+        buildBastion(x,y,z,s);
+        break;
+
+    case 3:
+        buildRavager(x,y,z,s);
+        break;
+
+    case 4:
+        buildTitan(x,y,z,s);
+        break;
+
+    default:
+        buildIronclad(x,y,z,s);
+        break;
     }
-
-    addBox(x,y+0.9f*s,z,
-           0.85f*s,0.35f*s,0.7f*s,r,g,b);
-
-    addBox(x,y+1.3f*s,z,
-           0.55f*s,0.15f*s,0.5f*s,
-           r*0.65f,g*0.65f,b*0.65f);
-
-    for (int i=0;i<6;i++) {
-        float side=(i%2==0)?-1.0f:1.0f;
-        float row=(float)(i/2)-1.0f;
-
-        float lx=x+side*1.0f*s;
-        float lz=z+row*0.75f*s;
-
-        addBox(lx,y+0.35f*s,lz,
-               0.55f*s,0.10f*s,0.12f*s,
-               0.32f,0.36f,0.42f);
-
-        addBox(lx+side*0.4f*s,y+0.12f*s,lz,
-               0.12f*s,0.22f*s,0.12f*s,
-               0.42f,0.45f,0.50f);
-    }
-
-    addBox(x,y+1.65f*s,z,
-           0.18f*s,0.18f*s,0.18f*s,
-           0.15f,0.17f,0.20f);
-
-    addBox(x,y+1.85f*s,z-0.35f*s,
-           0.12f*s,0.10f*s,0.45f*s,
-           0.75f,0.78f,0.82f);
 }
 
 /* =========================================
@@ -182,22 +853,27 @@ static void buildMech(const MechModel *mech)
 
 void cameraInit(Camera3D *camera)
 {
-    if (!camera) return;
+    if (!camera)
+        return;
 
     memset(camera,0,sizeof(Camera3D));
 
     camera->x=0;
     camera->y=5;
     camera->z=9;
+
     camera->targetY=0.8f;
     camera->fieldOfView=55;
 
     activeCamera=*camera;
 }
 
-void cameraUpdate(Camera3D *camera,const MechModel *player)
+void cameraUpdate(
+    Camera3D *camera,
+    const MechModel *player)
 {
-    if (!camera || !player) return;
+    if (!camera || !player)
+        return;
 
     camera->x=player->x;
     camera->y=player->y+5;
@@ -225,7 +901,8 @@ bool graphicsInit(void)
     topTarget=C3D_RenderTargetCreate(
         240,400,
         GPU_RB_RGBA8,
-        GPU_RB_DEPTH24_STENCIL8);
+        GPU_RB_DEPTH24_STENCIL8
+    );
 
     if (!topTarget) {
         C3D_Fini();
@@ -241,12 +918,14 @@ bool graphicsInit(void)
         GX_TRANSFER_RAW_COPY(0) |
         GX_TRANSFER_IN_FORMAT(GX_TRANSFER_FMT_RGBA8) |
         GX_TRANSFER_OUT_FORMAT(GX_TRANSFER_FMT_RGB8) |
-        GX_TRANSFER_SCALING(GX_TRANSFER_SCALE_NO));
+        GX_TRANSFER_SCALING(GX_TRANSFER_SCALE_NO)
+    );
 
     shaderDvlb=DVLB_ParseFile(
         (u32 *)_binary_vshader_shbin_start,
         (u32)(_binary_vshader_shbin_end-
-              _binary_vshader_shbin_start));
+              _binary_vshader_shbin_start)
+    );
 
     if (!shaderDvlb) {
         graphicsExit();
@@ -257,19 +936,22 @@ bool graphicsInit(void)
 
     shaderProgramSetVsh(
         &shaderProgram,
-        &shaderDvlb->DVLE[0]);
+        &shaderDvlb->DVLE[0]
+    );
 
     C3D_BindProgram(&shaderProgram);
 
     projectionLocation=
         shaderInstanceGetUniformLocation(
             shaderProgram.vertexShader,
-            "projection");
+            "projection"
+        );
 
     modelViewLocation=
         shaderInstanceGetUniformLocation(
             shaderProgram.vertexShader,
-            "modelView");
+            "modelView"
+        );
 
     C3D_DepthTest(true,GPU_GEQUAL,GPU_WRITE_ALL);
     C3D_CullFace(GPU_CULL_NONE);
@@ -278,7 +960,8 @@ bool graphicsInit(void)
         &projection,
         C3D_AngleFromDegrees(55),
         400.0f/240.0f,
-        0.1f,100.0f,false);
+        0.1f,100.0f,false
+    );
 
     return true;
 }
@@ -289,7 +972,8 @@ bool graphicsInit(void)
 
 static void drawVertices(void)
 {
-    if (vertexCount<=0) return;
+    if (vertexCount<=0)
+        return;
 
     C3D_BufInfo bufferInfo;
     C3D_AttrInfo attributeInfo;
@@ -300,12 +984,25 @@ static void drawVertices(void)
         &bufferInfo,
         vertices,
         sizeof(Vertex),
-        2,0x10);
+        2,
+        0x10
+    );
 
     AttrInfo_Init(&attributeInfo);
 
-    AttrInfo_AddLoader(&attributeInfo,0,GPU_FLOAT,3);
-    AttrInfo_AddLoader(&attributeInfo,1,GPU_FLOAT,3);
+    AttrInfo_AddLoader(
+        &attributeInfo,
+        0,
+        GPU_FLOAT,
+        3
+    );
+
+    AttrInfo_AddLoader(
+        &attributeInfo,
+        1,
+        GPU_FLOAT,
+        3
+    );
 
     C3D_SetBufInfo(&bufferInfo);
     C3D_SetAttrInfo(&attributeInfo);
@@ -340,19 +1037,30 @@ static void drawVertices(void)
     );
 
     Mtx_Identity(&modelMatrix);
-    Mtx_Multiply(&combinedMatrix,&viewMatrix,&modelMatrix);
+
+    Mtx_Multiply(
+        &combinedMatrix,
+        &viewMatrix,
+        &modelMatrix
+    );
 
     C3D_FVUnifMtx4x4(
         GPU_VERTEX_SHADER,
         projectionLocation,
-        &projection);
+        &projection
+    );
 
     C3D_FVUnifMtx4x4(
         GPU_VERTEX_SHADER,
         modelViewLocation,
-        &combinedMatrix);
+        &combinedMatrix
+    );
 
-    C3D_DrawArrays(GPU_TRIANGLES,0,vertexCount);
+    C3D_DrawArrays(
+        GPU_TRIANGLES,
+        0,
+        vertexCount
+    );
 }
 
 /* =========================================
@@ -361,7 +1069,8 @@ static void drawVertices(void)
 
 void graphicsDrawArena(const Arena3D *arena)
 {
-    if (!arena) return;
+    if (!arena)
+        return;
 
     buildArena(arena);
     drawVertices();
@@ -369,7 +1078,8 @@ void graphicsDrawArena(const Arena3D *arena)
 
 void graphicsDrawMech(const MechModel *mech)
 {
-    if (!mech) return;
+    if (!mech)
+        return;
 
     buildMech(mech);
     drawVertices();
@@ -387,7 +1097,8 @@ void graphicsBeginFrame(void)
         topTarget,
         C3D_CLEAR_ALL,
         0x263647FF,
-        0);
+        0
+    );
 
     C3D_FrameDrawOn(topTarget);
 }
