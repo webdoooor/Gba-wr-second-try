@@ -1,37 +1,83 @@
 #include <3ds.h>
 #include <stdio.h>
+
 #include "game.h"
 #include "graphics.h"
 
+/* UI functions from ui.c */
+void uiDrawHangar(const GameState *game);
+void uiDrawSettings(void);
+void uiDrawBattle(const GameState *game);
+
+/* Game state */
 static GameState game;
+
 static Camera3D camera;
 static Arena3D arena = {20.0f, 20.0f, 1.0f};
+
 static MechModel playerMech;
+static MechModel enemyMech;
+
+/* =========================================
+   MOVEMENT INPUT
+   ========================================= */
 
 static u32 getMovementInput(u32 held)
 {
     u32 movement = 0;
 
-    if (held & KEY_UP)    movement |= (1u << 4);
-    if (held & KEY_DOWN)  movement |= (1u << 5);
-    if (held & KEY_LEFT)  movement |= (1u << 6);
-    if (held & KEY_RIGHT) movement |= (1u << 7);
+    if (held & KEY_UP)
+        movement |= (1u << 4);
+
+    if (held & KEY_DOWN)
+        movement |= (1u << 5);
+
+    if (held & KEY_LEFT)
+        movement |= (1u << 6);
+
+    if (held & KEY_RIGHT)
+        movement |= (1u << 7);
 
     return movement;
 }
 
-static void synchronizePlayer(void)
+/* =========================================
+   SYNCHRONIZE ROBOTS
+   ========================================= */
+
+static void synchronizeRobots(void)
 {
+    /* Player robot */
+
     playerMech.x = (float)game.playerX;
-    playerMech.z = (float)game.playerZ;
     playerMech.y = 0.0f;
+    playerMech.z = (float)game.playerZ;
+
     playerMech.rotation = 0.0f;
     playerMech.scale = 1.0f;
     playerMech.health = (float)game.playerHP;
     playerMech.modelType = game.selectedRobot;
 
+    /* Enemy robot */
+
+    enemyMech.x = (float)game.enemyX;
+    enemyMech.y = 0.0f;
+    enemyMech.z = (float)game.enemyZ;
+
+    enemyMech.rotation = 0.0f;
+    enemyMech.scale = 0.85f;
+    enemyMech.health = (float)game.enemyHP;
+
+    /* Use Scorpion as enemy model */
+
+    enemyMech.modelType = 1;
+
     cameraUpdate(&camera, &playerMech);
 }
+
+/* =========================================
+   MAIN
+   ========================================= */
 
 int main(void)
 {
@@ -41,13 +87,13 @@ int main(void)
     initGame(&game);
 
     if (!graphicsInit()) {
-        printf("Graphics initialization failed.\n");
+        printf("GRAPHICS INITIALIZATION FAILED\n");
         gfxExit();
         return 1;
     }
 
     cameraInit(&camera);
-    synchronizePlayer();
+    synchronizeRobots();
 
     while (aptMainLoop()) {
         hidScanInput();
@@ -58,7 +104,12 @@ int main(void)
         if (pressed & KEY_START)
             break;
 
+        /* =================================
+           HANGAR
+           ================================= */
+
         if (game.screen == SCREEN_HANGAR) {
+
             if (pressed & KEY_LEFT)
                 selectRobot(&game, -1);
 
@@ -71,71 +122,85 @@ int main(void)
             if (pressed & KEY_X)
                 game.screen = SCREEN_SETTINGS;
         }
+
+        /* =================================
+           SETTINGS
+           ================================= */
+
         else if (game.screen == SCREEN_SETTINGS) {
+
             if (pressed & KEY_B)
                 game.screen = SCREEN_HANGAR;
         }
+
+        /* =================================
+           BATTLE
+           ================================= */
+
         else if (game.screen == SCREEN_BATTLE) {
+
             if (pressed & KEY_B)
                 game.screen = SCREEN_HANGAR;
 
-            if (pressed & KEY_A)
-                fireWeapon(&game);
-
-            if (pressed & KEY_X)
-                game.abilityActive = !game.abilityActive;
-
             if (game.playerHP > 0 && game.enemyHP > 0) {
-                updateMovement(&game, getMovementInput(held));
+
+                if (pressed & KEY_A)
+                    fireWeapon(&game);
+
+                if (pressed & KEY_X)
+                    game.abilityActive =
+                        !game.abilityActive;
+
+                updateMovement(
+                    &game,
+                    getMovementInput(held)
+                );
+
                 updateEnemy(&game);
             }
         }
 
-        synchronizePlayer();
+        /* Update robot positions */
 
-        printf("\x1b[2J");
+        synchronizeRobots();
+
+        /* =================================
+           DRAW INTERFACE
+           ================================= */
 
         if (game.screen == SCREEN_HANGAR) {
-            printf("       MECH ARENA 3DS\n\n");
-            printf("       ROBOT HANGAR\n\n");
-            printf(" ROBOT: %s\n", robots[game.selectedRobot].name);
-            printf(" HP: %d\n", robots[game.selectedRobot].health);
-            printf(" DAMAGE: %d\n", robots[game.selectedRobot].damage);
-            printf(" SPEED: %d\n", robots[game.selectedRobot].speed);
-            printf(" ABILITY: %s\n\n", robots[game.selectedRobot].ability);
-            printf(" LEFT/RIGHT - SELECT\n");
-            printf(" A - BATTLE\n");
-            printf(" X - SETTINGS\n");
+            uiDrawHangar(&game);
         }
+
         else if (game.screen == SCREEN_SETTINGS) {
-            printf("       SETTINGS\n\n");
-            printf(" B - BACK\n");
+            uiDrawSettings();
         }
-        else {
-            printf("       MECH ARENA 3DS\n\n");
-            printf(" PLAYER HP: %d\n", game.playerHP);
-            printf(" ENEMY HP: %d\n", game.enemyHP);
-            printf(" SHOTS: %d\n", game.shotsFired);
-            printf(" KILLS: %d\n", game.kills);
-            printf(" GOLD: %d\n\n", game.gold);
 
-            if (game.enemyHP <= 0)
-                printf(" ENEMY DEFEATED!\n");
-            else if (game.playerHP <= 0)
-                printf(" YOUR MECH WAS DEFEATED!\n");
-            else
-                printf(" BATTLE IN PROGRESS\n");
-
-            printf("\n D-PAD - MOVE\n");
-            printf(" A - FIRE\n");
-            printf(" X - ABILITY\n");
-            printf(" B - HANGAR\n");
+        else if (game.screen == SCREEN_BATTLE) {
+            uiDrawBattle(&game);
         }
+
+        /* =================================
+           DRAW 3D WORLD
+           ================================= */
 
         if (game.screen == SCREEN_BATTLE) {
+
             graphicsBeginFrame();
+
+            /* Battlefield */
+
             graphicsDrawArena(&arena);
+
+            /* Enemy robot */
+
+            if (game.enemyHP > 0)
+                graphicsDrawMech(&enemyMech);
+
+            /* Player robot */
+
             graphicsDrawMech(&playerMech);
+
             graphicsEndFrame();
         }
 
