@@ -1,28 +1,21 @@
+
 #include <3ds.h>
 #include <stdbool.h>
+#include <math.h>
 
 #define MAX_PROJECTILES 32
 #define MAX_EXPLOSIONS 16
 
 typedef struct {
-    float x;
-    float y;
-    float z;
-
-    float targetX;
-    float targetY;
-    float targetZ;
-
+    float x, y, z;
+    float targetX, targetY, targetZ;
     float speed;
     int life;
     bool active;
 } Projectile;
 
 typedef struct {
-    float x;
-    float y;
-    float z;
-
+    float x, y, z;
     int life;
     float size;
     bool active;
@@ -30,7 +23,6 @@ typedef struct {
 
 static Projectile projectiles[MAX_PROJECTILES];
 static Explosion explosions[MAX_EXPLOSIONS];
-
 static int muzzleFlash = 0;
 
 void effectsInit(void)
@@ -45,21 +37,14 @@ void effectsInit(void)
 }
 
 void effectsFire(float x, float y, float z,
-                 float targetX, float targetY, float targetZ)
+                 float tx, float ty, float tz)
 {
     for (int i = 0; i < MAX_PROJECTILES; i++) {
         if (!projectiles[i].active) {
-            projectiles[i].x = x;
-            projectiles[i].y = y;
-            projectiles[i].z = z;
-
-            projectiles[i].targetX = targetX;
-            projectiles[i].targetY = targetY;
-            projectiles[i].targetZ = targetZ;
-
-            projectiles[i].speed = 0.25f;
-            projectiles[i].life = 60;
-            projectiles[i].active = true;
+            projectiles[i] = (Projectile){
+                x, y, z, tx, ty, tz,
+                0.25f, 60, true
+            };
 
             muzzleFlash = 5;
             break;
@@ -71,13 +56,9 @@ void effectsExplosion(float x, float y, float z)
 {
     for (int i = 0; i < MAX_EXPLOSIONS; i++) {
         if (!explosions[i].active) {
-            explosions[i].x = x;
-            explosions[i].y = y;
-            explosions[i].z = z;
-
-            explosions[i].life = 45;
-            explosions[i].size = 0.2f;
-            explosions[i].active = true;
+            explosions[i] = (Explosion){
+                x, y, z, 45, 0.2f, true
+            };
             break;
         }
     }
@@ -98,25 +79,19 @@ void effectsUpdate(void)
         float dy = p->targetY - p->y;
         float dz = p->targetZ - p->z;
 
-        float distance = dx * dx + dy * dy + dz * dz;
+        float distance = sqrtf(dx * dx + dy * dy + dz * dz);
 
-        if (distance < 0.1f || p->life <= 0) {
-            p->active = false;
+        if (distance < 0.15f || p->life <= 0) {
             effectsExplosion(p->targetX,
                              p->targetY,
                              p->targetZ);
+            p->active = false;
             continue;
         }
 
-        float length = 1.0f;
-
-        while (length * length < distance)
-            length += 1.0f;
-
-        p->x += (dx / length) * p->speed;
-        p->y += (dy / length) * p->speed;
-        p->z += (dz / length) * p->speed;
-
+        p->x += (dx / distance) * p->speed;
+        p->y += (dy / distance) * p->speed;
+        p->z += (dz / distance) * p->speed;
         p->life--;
     }
 
@@ -134,31 +109,63 @@ void effectsUpdate(void)
     }
 }
 
+int effectsGetProjectileCount(void)
+{
+    int count = 0;
+
+    for (int i = 0; i < MAX_PROJECTILES; i++)
+        if (projectiles[i].active)
+            count++;
+
+    return count;
+}
+
+bool effectsGetProjectile(int index,
+                          float *x, float *y, float *z)
+{
+    if (index < 0 || index >= MAX_PROJECTILES)
+        return false;
+
+    if (!projectiles[index].active)
+        return false;
+
+    *x = projectiles[index].x;
+    *y = projectiles[index].y;
+    *z = projectiles[index].z;
+
+    return true;
+}
+
+int effectsGetExplosionCount(void)
+{
+    int count = 0;
+
+    for (int i = 0; i < MAX_EXPLOSIONS; i++)
+        if (explosions[i].active)
+            count++;
+
+    return count;
+}
+
+bool effectsGetExplosion(int index,
+                         float *x, float *y, float *z,
+                         float *size)
+{
+    if (index < 0 || index >= MAX_EXPLOSIONS)
+        return false;
+
+    if (!explosions[index].active)
+        return false;
+
+    *x = explosions[index].x;
+    *y = explosions[index].y;
+    *z = explosions[index].z;
+    *size = explosions[index].size;
+
+    return true;
+}
+
 int effectsGetMuzzleFlash(void)
 {
     return muzzleFlash;
-}
-
-int effectsGetActiveProjectiles(void)
-{
-    int count = 0;
-
-    for (int i = 0; i < MAX_PROJECTILES; i++) {
-        if (projectiles[i].active)
-            count++;
-    }
-
-    return count;
-}
-
-int effectsGetActiveExplosions(void)
-{
-    int count = 0;
-
-    for (int i = 0; i < MAX_EXPLOSIONS; i++) {
-        if (explosions[i].active)
-            count++;
-    }
-
-    return count;
 }
