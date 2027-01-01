@@ -9,28 +9,32 @@ CTRULIB     := $(DEVKITPRO)/libctru
 TOOLCHAIN   := $(DEVKITARM)/bin/arm-none-eabi-
 
 CC          := $(TOOLCHAIN)gcc
+CXX         := $(TOOLCHAIN)g++
+AS          := $(TOOLCHAIN)as
 OBJCOPY     := $(TOOLCHAIN)objcopy
-3DSXTOOL    := $(DEVKITPRO)/tools/bin/3dsxtool
+
 PICASSO     := $(DEVKITPRO)/tools/bin/picasso
+3DSXTOOL    := $(DEVKITPRO)/tools/bin/3dsxtool
 
-ARCH        := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
+CFLAGS      := -g -Wall -O2 -mword-relocations \
+               -ffunction-sections -march=armv6k \
+               -mtune=mpcore -mfloat-abi=hard \
+               -mtp=soft -D__3DS__ \
+               -I$(CTRULIB)/include
 
-CFLAGS      := -g -Wall -O2
-CFLAGS      += -mword-relocations -ffunction-sections
-CFLAGS      += $(ARCH) -D__3DS__
-CFLAGS      += -I$(CTRULIB)/include
+LDFLAGS     := -specs=3dsx.specs -g \
+               -march=armv6k -mtune=mpcore \
+               -mfloat-abi=hard -mtp=soft \
+               -L$(CTRULIB)/lib \
+               -Wl,-Map,$(TARGET).map
 
-LDFLAGS     := -specs=3dsx.specs -g $(ARCH)
-LDFLAGS     += -L$(CTRULIB)/lib
-LDFLAGS     += -Wl,-Map,$(TARGET).map
-
-LIBS        := -Wl,--start-group
-LIBS        += -lcitro3d -lctru -lm
-LIBS        += -Wl,--end-group
+LIBS        := -Wl,--start-group -lcitro3d -lctru -lm -Wl,--end-group
 
 OFILES      := $(BUILD)/main.o \
                $(BUILD)/game.o \
                $(BUILD)/graphics.o \
+               $(BUILD)/ui.o \
+               $(BUILD)/effects.o \
                $(BUILD)/vshader_shbin.o
 
 .PHONY: all clean
@@ -40,13 +44,19 @@ all: $(TARGET).3dsx
 $(BUILD):
 	mkdir -p $(BUILD)
 
-$(BUILD)/main.o: main.c graphics.h game.h | $(BUILD)
+$(BUILD)/main.o: main.c game.h graphics.h | $(BUILD)
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
 $(BUILD)/game.o: game.c game.h | $(BUILD)
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
 $(BUILD)/graphics.o: graphics.c graphics.h | $(BUILD)
+	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
+
+$(BUILD)/ui.o: ui.c game.h | $(BUILD)
+	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
+
+$(BUILD)/effects.o: effects.c | $(BUILD)
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
 $(BUILD)/vshader.shbin: vshader.v.pica | $(BUILD)
@@ -61,7 +71,7 @@ $(BUILD)/vshader_shbin.o: $(BUILD)/vshader.shbin
 		vshader.shbin vshader_shbin.o
 
 $(TARGET).elf: $(OFILES)
-	$(CC) $(LDFLAGS) $^ $(LIBS) -o $@
+	$(CC) $(LDFLAGS) $(OFILES) $(LIBS) -o $@
 
 $(TARGET).3dsx: $(TARGET).elf
 	$(3DSXTOOL) $< $@
@@ -69,4 +79,4 @@ $(TARGET).3dsx: $(TARGET).elf
 clean:
 	rm -rf $(BUILD) $(TARGET).elf $(TARGET).3dsx $(TARGET).map
 
--include $(BUILD)/*.d
+-include $(OFILES:.o=.d)
