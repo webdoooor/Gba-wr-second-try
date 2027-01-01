@@ -1,4 +1,3 @@
-
 #include <3ds.h>
 #include <stdbool.h>
 #include <math.h>
@@ -25,6 +24,10 @@ static Projectile projectiles[MAX_PROJECTILES];
 static Explosion explosions[MAX_EXPLOSIONS];
 static int muzzleFlash = 0;
 
+/* =========================================
+   INITIALIZATION
+   ========================================= */
+
 void effectsInit(void)
 {
     for (int i = 0; i < MAX_PROJECTILES; i++)
@@ -36,14 +39,25 @@ void effectsInit(void)
     muzzleFlash = 0;
 }
 
+/* =========================================
+   FIRE PROJECTILE
+   ========================================= */
+
 void effectsFire(float x, float y, float z,
                  float tx, float ty, float tz)
 {
     for (int i = 0; i < MAX_PROJECTILES; i++) {
         if (!projectiles[i].active) {
             projectiles[i] = (Projectile){
-                x, y, z, tx, ty, tz,
-                0.25f, 60, true
+                .x = x,
+                .y = y,
+                .z = z,
+                .targetX = tx,
+                .targetY = ty,
+                .targetZ = tz,
+                .speed = 0.25f,
+                .life = 60,
+                .active = true
             };
 
             muzzleFlash = 5;
@@ -52,17 +66,31 @@ void effectsFire(float x, float y, float z,
     }
 }
 
+/* =========================================
+   CREATE EXPLOSION
+   ========================================= */
+
 void effectsExplosion(float x, float y, float z)
 {
     for (int i = 0; i < MAX_EXPLOSIONS; i++) {
         if (!explosions[i].active) {
             explosions[i] = (Explosion){
-                x, y, z, 45, 0.2f, true
+                .x = x,
+                .y = y,
+                .z = z,
+                .life = 45,
+                .size = 0.2f,
+                .active = true
             };
+
             break;
         }
     }
 }
+
+/* =========================================
+   UPDATE EFFECTS
+   ========================================= */
 
 void effectsUpdate(void)
 {
@@ -79,12 +107,17 @@ void effectsUpdate(void)
         float dy = p->targetY - p->y;
         float dz = p->targetZ - p->z;
 
-        float distance = sqrtf(dx * dx + dy * dy + dz * dz);
+        float distance = sqrtf(
+            dx * dx + dy * dy + dz * dz
+        );
 
-        if (distance < 0.15f || p->life <= 0) {
-            effectsExplosion(p->targetX,
-                             p->targetY,
-                             p->targetZ);
+        if (distance <= p->speed || p->life <= 0) {
+            effectsExplosion(
+                p->targetX,
+                p->targetY,
+                p->targetZ
+            );
+
             p->active = false;
             continue;
         }
@@ -92,6 +125,7 @@ void effectsUpdate(void)
         p->x += (dx / distance) * p->speed;
         p->y += (dy / distance) * p->speed;
         p->z += (dz / distance) * p->speed;
+
         p->life--;
     }
 
@@ -108,6 +142,10 @@ void effectsUpdate(void)
             e->active = false;
     }
 }
+
+/* =========================================
+   PROJECTILE ACCESS
+   ========================================= */
 
 int effectsGetProjectileCount(void)
 {
@@ -135,6 +173,10 @@ bool effectsGetProjectile(int index,
 
     return true;
 }
+
+/* =========================================
+   EXPLOSION ACCESS
+   ========================================= */
 
 int effectsGetExplosionCount(void)
 {
@@ -164,6 +206,10 @@ bool effectsGetExplosion(int index,
 
     return true;
 }
+
+/* =========================================
+   MUZZLE FLASH
+   ========================================= */
 
 int effectsGetMuzzleFlash(void)
 {
