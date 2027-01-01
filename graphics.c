@@ -1,4 +1,3 @@
-
 #include "graphics.h"
 #include <math.h>
 #include <string.h>
@@ -14,9 +13,17 @@ typedef struct {
     float r, g, b;
 } Vertex;
 
-static C3D_RenderTarget *topTarget;
-static DVLB_s *shaderDvlb;
+static C3D_RenderTarget *topTarget = NULL;
+static DVLB_s *shaderDvlb = NULL;
 static shaderProgram_s shaderProgram;
+
+static bool citro3dReady = false;
+
+static Vertex *arenaVertices = NULL;
+static Vertex *mechVertices = NULL;
+static Vertex *activeVertices = NULL;
+
+static int vertexCount = 0;
 
 static int projectionLocation;
 static int modelViewLocation;
@@ -25,9 +32,6 @@ static C3D_Mtx projection;
 static C3D_Mtx viewMatrix;
 static C3D_Mtx modelMatrix;
 static C3D_Mtx combinedMatrix;
-
-static Vertex vertices[MAX_VERTICES];
-static int vertexCount;
 
 static Camera3D activeCamera;
 
@@ -39,10 +43,10 @@ static void addVertex(
     float x, float y, float z,
     float r, float g, float b)
 {
-    if (vertexCount >= MAX_VERTICES)
+    if (!activeVertices || vertexCount >= MAX_VERTICES)
         return;
 
-    vertices[vertexCount++] = (Vertex){
+    activeVertices[vertexCount++] = (Vertex){
         x, y, z, r, g, b
     };
 }
@@ -80,7 +84,7 @@ static void addBoxRot(
         sz, sz, sz, sz
     };
 
-    for (int i=0; i<8; i++) {
+    for (int i = 0; i < 8; i++) {
         p[i].x = x + px[i]*c + pz[i]*s;
         p[i].y = y + py[i];
         p[i].z = z - px[i]*s + pz[i]*c;
@@ -99,7 +103,7 @@ static void addBoxRot(
         {1,5,6},{1,6,2}
     };
 
-    for (int i=0; i<12; i++) {
+    for (int i = 0; i < 12; i++) {
         addTriangle(
             p[faces[i][0]],
             p[faces[i][1]],
@@ -121,8 +125,6 @@ static void addBox(
     );
 }
 
-/* Connects two mechanical parts with a beam. */
-
 static void addBeam(
     float x1, float y1, float z1,
     float x2, float y2, float z2,
@@ -133,7 +135,6 @@ static void addBeam(
     float dz = z2-z1;
 
     float length = sqrtf(dx*dx+dz*dz);
-
     float angle = atan2f(dx,dz);
 
     addBoxRot(
@@ -170,6 +171,7 @@ static void addBeam(
 
 static void buildArena(const Arena3D *arena)
 {
+    activeVertices = arenaVertices;
     vertexCount = 0;
 
     float w = arena->width*0.5f;
@@ -180,8 +182,6 @@ static void buildArena(const Arena3D *arena)
         w,0.25f,d,
         0.20f,0.25f,0.29f
     );
-
-    /* Outer arena structures */
 
     addBox(
         -w+1.5f,0.8f,-d+1.5f,
@@ -207,8 +207,6 @@ static void buildArena(const Arena3D *arena)
         0.30f,0.36f,0.42f
     );
 
-    /* Beacon platform */
-
     addBox(
         0,0.1f,0,
         2,0.1f,2,
@@ -220,8 +218,6 @@ static void buildArena(const Arena3D *arena)
         1.3f,0.06f,1.3f,
         0.1f,0.25f,0.8f
     );
-
-    /* Cover structures */
 
     addBox(
         -5,0.6f,0,
@@ -243,38 +239,23 @@ static void buildArena(const Arena3D *arena)
 
 static void buildIronclad(float x,float y,float z,float s)
 {
-    float r=0.18f;
-    float g=0.52f;
-    float b=0.78f;
-
-    /* Central armoured body */
-
     addBox(x,y+0.95f*s,z,
         0.85f*s,0.35f*s,0.85f*s,
-        r,g,b);
-
-    /* Front armour */
+        0.18f,0.52f,0.78f);
 
     addBox(x,y+1.05f*s,z-0.72f*s,
         0.65f*s,0.24f*s,0.18f*s,
         0.10f,0.32f,0.55f);
 
-    /* Top armour */
-
     addBox(x,y+1.34f*s,z,
         0.58f*s,0.12f*s,0.58f*s,
         0.12f,0.34f,0.58f);
-
-    /* Central sensor */
 
     addBox(x,y+1.52f*s,z-0.15f*s,
         0.22f*s,0.13f*s,0.22f*s,
         0.10f,0.85f,1.0f);
 
-    /* Six articulated legs */
-
-    for (int i=0;i<6;i++) {
-
+    for (int i=0; i<6; i++) {
         float side=(i%2==0)?-1.0f:1.0f;
         float row=(float)(i/2)-1.0f;
 
@@ -287,64 +268,42 @@ static void buildIronclad(float x,float y,float z,float s)
         float footX=x+side*1.55f*s;
         float footZ=z+row*0.90f*s;
 
-        addBox(
-            hipX,y+0.95f*s,hipZ,
+        addBox(hipX,y+0.95f*s,hipZ,
             0.20f*s,0.20f*s,0.20f*s,
-            METAL_R,METAL_G,METAL_B
-        );
+            METAL_R,METAL_G,METAL_B);
 
-        addBeam(
-            hipX,y+0.90f*s,hipZ,
+        addBeam(hipX,y+0.90f*s,hipZ,
             kneeX,y+0.55f*s,kneeZ,
-            0.13f*s,
-            0.35f,0.39f,0.45f
-        );
+            0.13f*s,0.35f,0.39f,0.45f);
 
-        addBox(
-            kneeX,y+0.55f*s,kneeZ,
+        addBox(kneeX,y+0.55f*s,kneeZ,
             0.19f*s,0.18f*s,0.19f*s,
-            0.10f,0.14f,0.19f
-        );
+            0.10f,0.14f,0.19f);
 
-        addBeam(
-            kneeX,y+0.55f*s,kneeZ,
+        addBeam(kneeX,y+0.55f*s,kneeZ,
             footX,y+0.12f*s,footZ,
-            0.10f*s,
-            0.45f,0.50f,0.56f
-        );
+            0.10f*s,0.45f,0.50f,0.56f);
 
-        addBox(
-            footX,y+0.10f*s,footZ,
+        addBox(footX,y+0.10f*s,footZ,
             0.20f*s,0.09f*s,0.22f*s,
-            0.12f,0.15f,0.19f
-        );
+            0.12f,0.15f,0.19f);
     }
 
-    /* Weapon mounts */
-
-    addBox(
-        x-0.48f*s,y+1.40f*s,z-0.25f*s,
+    addBox(x-0.48f*s,y+1.40f*s,z-0.25f*s,
         0.18f*s,0.18f*s,0.32f*s,
-        0.13f,0.16f,0.20f
-    );
+        0.13f,0.16f,0.20f);
 
-    addBox(
-        x-0.48f*s,y+1.40f*s,z-0.65f*s,
+    addBox(x-0.48f*s,y+1.40f*s,z-0.65f*s,
         0.12f*s,0.12f*s,0.25f*s,
-        LIGHT_R,LIGHT_G,LIGHT_B
-    );
+        LIGHT_R,LIGHT_G,LIGHT_B);
 
-    addBox(
-        x+0.48f*s,y+1.40f*s,z-0.25f*s,
+    addBox(x+0.48f*s,y+1.40f*s,z-0.25f*s,
         0.18f*s,0.18f*s,0.32f*s,
-        0.13f,0.16f,0.20f
-    );
+        0.13f,0.16f,0.20f);
 
-    addBox(
-        x+0.48f*s,y+1.40f*s,z-0.65f*s,
+    addBox(x+0.48f*s,y+1.40f*s,z-0.65f*s,
         0.12f*s,0.12f*s,0.25f*s,
-        LIGHT_R,LIGHT_G,LIGHT_B
-    );
+        LIGHT_R,LIGHT_G,LIGHT_B);
 }
 
 /* =========================================
@@ -354,95 +313,53 @@ static void buildIronclad(float x,float y,float z,float s)
 
 static void buildScorpion(float x,float y,float z,float s)
 {
-    /* Main chassis */
-
-    addBox(
-        x,y+0.65f*s,z,
+    addBox(x,y+0.65f*s,z,
         0.95f*s,0.35f*s,1.0f*s,
-        0.75f,0.29f,0.12f
-    );
+        0.75f,0.29f,0.12f);
 
-    /* Armoured front */
-
-    addBox(
-        x,y+0.70f*s,z-0.85f*s,
+    addBox(x,y+0.70f*s,z-0.85f*s,
         0.75f*s,0.28f*s,0.20f*s,
-        0.90f,0.40f,0.12f
-    );
+        0.90f,0.40f,0.12f);
 
-    /* Tracks */
-
-    addBox(
-        x-0.90f*s,y+0.35f*s,z,
+    addBox(x-0.90f*s,y+0.35f*s,z,
         0.25f*s,0.32f*s,1.15f*s,
-        0.12f,0.14f,0.17f
-    );
+        0.12f,0.14f,0.17f);
 
-    addBox(
-        x+0.90f*s,y+0.35f*s,z,
+    addBox(x+0.90f*s,y+0.35f*s,z,
         0.25f*s,0.32f*s,1.15f*s,
-        0.12f,0.14f,0.17f
-    );
+        0.12f,0.14f,0.17f);
 
-    /* Track armor */
-
-    addBox(
-        x-0.91f*s,y+0.55f*s,z,
+    addBox(x-0.91f*s,y+0.55f*s,z,
         0.28f*s,0.12f*s,0.95f*s,
-        0.35f,0.37f,0.40f
-    );
+        0.35f,0.37f,0.40f);
 
-    addBox(
-        x+0.91f*s,y+0.55f*s,z,
+    addBox(x+0.91f*s,y+0.55f*s,z,
         0.28f*s,0.12f*s,0.95f*s,
-        0.35f,0.37f,0.40f
-    );
+        0.35f,0.37f,0.40f);
 
-    /* Turret */
-
-    addBox(
-        x,y+1.15f*s,z+0.05f*s,
+    addBox(x,y+1.15f*s,z+0.05f*s,
         0.60f*s,0.28f*s,0.60f*s,
-        0.85f,0.34f,0.12f
-    );
+        0.85f,0.34f,0.12f);
 
-    /* Turret top */
-
-    addBox(
-        x,y+1.43f*s,z+0.05f*s,
+    addBox(x,y+1.43f*s,z+0.05f*s,
         0.42f*s,0.10f*s,0.40f*s,
-        0.56f,0.22f,0.10f
-    );
+        0.56f,0.22f,0.10f);
 
-    /* Main cannon */
-
-    addBox(
-        x,y+1.20f*s,z-0.85f*s,
+    addBox(x,y+1.20f*s,z-0.85f*s,
         0.16f*s,0.16f*s,0.65f*s,
-        0.18f,0.20f,0.25f
-    );
+        0.18f,0.20f,0.25f);
 
-    addBox(
-        x,y+1.20f*s,z-1.43f*s,
+    addBox(x,y+1.20f*s,z-1.43f*s,
         0.22f*s,0.20f*s,0.18f*s,
-        0.10f,0.12f,0.16f
-    );
+        0.10f,0.12f,0.16f);
 
-    /* Secondary weapon */
-
-    addBox(
-        x+0.50f*s,y+1.30f*s,z-0.35f*s,
+    addBox(x+0.50f*s,y+1.30f*s,z-0.35f*s,
         0.15f*s,0.15f*s,0.45f*s,
-        0.35f,0.38f,0.42f
-    );
+        0.35f,0.38f,0.42f);
 
-    /* Rear engine */
-
-    addBox(
-        x,y+0.95f*s,z+0.85f*s,
+    addBox(x,y+0.95f*s,z+0.85f*s,
         0.45f*s,0.20f*s,0.20f*s,
-        0.12f,0.18f,0.24f
-    );
+        0.12f,0.18f,0.24f);
 }
 
 /* =========================================
@@ -452,38 +369,19 @@ static void buildScorpion(float x,float y,float z,float s)
 
 static void buildBastion(float x,float y,float z,float s)
 {
-    float r=0.20f;
-    float g=0.65f;
-    float b=0.35f;
-
-    /* Main body */
-
-    addBox(
-        x,y+1.05f*s,z,
+    addBox(x,y+1.05f*s,z,
         0.85f*s,0.42f*s,1.05f*s,
-        r,g,b
-    );
+        0.20f,0.65f,0.35f);
 
-    /* Front shield armour */
-
-    addBox(
-        x,y+1.15f*s,z-0.95f*s,
+    addBox(x,y+1.15f*s,z-0.95f*s,
         0.85f*s,0.42f*s,0.18f*s,
-        0.12f,0.42f,0.23f
-    );
+        0.12f,0.42f,0.23f);
 
-    /* Upper armour */
-
-    addBox(
-        x,y+1.52f*s,z,
+    addBox(x,y+1.52f*s,z,
         0.65f*s,0.12f*s,0.75f*s,
-        0.14f,0.48f,0.27f
-    );
+        0.14f,0.48f,0.27f);
 
-    /* Four heavy legs */
-
-    for (int i=0;i<4;i++) {
-
+    for (int i=0; i<4; i++) {
         float side=(i%2==0)?-1.0f:1.0f;
         float front=(i<2)?-1.0f:1.0f;
 
@@ -496,68 +394,42 @@ static void buildBastion(float x,float y,float z,float s)
         float footX=x+side*0.95f*s;
         float footZ=z+front*1.05f*s;
 
-        addBox(
-            hipX,y+0.95f*s,hipZ,
+        addBox(hipX,y+0.95f*s,hipZ,
             0.23f*s,0.25f*s,0.23f*s,
-            0.12f,0.16f,0.18f
-        );
+            0.12f,0.16f,0.18f);
 
-        addBeam(
-            hipX,y+0.90f*s,hipZ,
+        addBeam(hipX,y+0.90f*s,hipZ,
             kneeX,y+0.52f*s,kneeZ,
-            0.20f*s,
-            0.32f,0.38f,0.42f
-        );
+            0.20f*s,0.32f,0.38f,0.42f);
 
-        addBox(
-            kneeX,y+0.52f*s,kneeZ,
+        addBox(kneeX,y+0.52f*s,kneeZ,
             0.23f*s,0.22f*s,0.23f*s,
-            0.12f,0.17f,0.19f
-        );
+            0.12f,0.17f,0.19f);
 
-        addBeam(
-            kneeX,y+0.52f*s,kneeZ,
+        addBeam(kneeX,y+0.52f*s,kneeZ,
             footX,y+0.12f*s,footZ,
-            0.15f*s,
-            0.42f,0.47f,0.48f
-        );
+            0.15f*s,0.42f,0.47f,0.48f);
 
-        addBox(
-            footX,y+0.10f*s,footZ,
+        addBox(footX,y+0.10f*s,footZ,
             0.28f*s,0.12f*s,0.28f*s,
-            0.12f,0.17f,0.19f
-        );
+            0.12f,0.17f,0.19f);
     }
 
-    /* Defensive side plates */
-
-    addBox(
-        x-0.92f*s,y+1.05f*s,z,
+    addBox(x-0.92f*s,y+1.05f*s,z,
         0.12f*s,0.40f*s,0.65f*s,
-        0.12f,0.35f,0.21f
-    );
+        0.12f,0.35f,0.21f);
 
-    addBox(
-        x+0.92f*s,y+1.05f*s,z,
+    addBox(x+0.92f*s,y+1.05f*s,z,
         0.12f*s,0.40f*s,0.65f*s,
-        0.12f,0.35f,0.21f
-    );
+        0.12f,0.35f,0.21f);
 
-    /* Turret */
-
-    addBox(
-        x,y+1.75f*s,z,
+    addBox(x,y+1.75f*s,z,
         0.38f*s,0.22f*s,0.38f*s,
-        0.14f,0.35f,0.22f
-    );
+        0.14f,0.35f,0.22f);
 
-    /* Energy sensor */
-
-    addBox(
-        x,y+2.00f*s,z-0.10f*s,
+    addBox(x,y+2.00f*s,z-0.10f*s,
         0.15f*s,0.10f*s,0.15f*s,
-        0.15f,0.95f,0.40f
-    );
+        0.15f,0.95f,0.40f);
 }
 
 /* =========================================
@@ -567,99 +439,53 @@ static void buildBastion(float x,float y,float z,float s)
 
 static void buildRavager(float x,float y,float z,float s)
 {
-    float r=0.65f;
-    float g=0.20f;
-    float b=0.58f;
-
-    /* Central floating chassis */
-
-    addBox(
-        x,y+1.25f*s,z,
+    addBox(x,y+1.25f*s,z,
         0.75f*s,0.38f*s,0.80f*s,
-        r,g,b
-    );
+        0.65f,0.20f,0.58f);
 
-    /* Lower engine */
-
-    addBox(
-        x,y+0.80f*s,z,
+    addBox(x,y+0.80f*s,z,
         0.50f*s,0.20f*s,0.55f*s,
-        0.18f,0.13f,0.23f
-    );
+        0.18f,0.13f,0.23f);
 
-    /* Front armour */
-
-    addBox(
-        x,y+1.30f*s,z-0.72f*s,
+    addBox(x,y+1.30f*s,z-0.72f*s,
         0.55f*s,0.22f*s,0.16f*s,
-        0.38f,0.12f,0.38f
-    );
+        0.38f,0.12f,0.38f);
 
-    /* Left weapon pod */
-
-    addBox(
-        x-0.95f*s,y+1.35f*s,z,
+    addBox(x-0.95f*s,y+1.35f*s,z,
         0.32f*s,0.28f*s,0.48f*s,
-        0.38f,0.16f,0.42f
-    );
+        0.38f,0.16f,0.42f);
 
-    addBox(
-        x-0.95f*s,y+1.35f*s,z-0.48f*s,
+    addBox(x-0.95f*s,y+1.35f*s,z-0.48f*s,
         0.15f*s,0.15f*s,0.35f*s,
-        0.16f,0.18f,0.22f
-    );
+        0.16f,0.18f,0.22f);
 
-    /* Right weapon pod */
-
-    addBox(
-        x+0.95f*s,y+1.35f*s,z,
+    addBox(x+0.95f*s,y+1.35f*s,z,
         0.32f*s,0.28f*s,0.48f*s,
-        0.38f,0.16f,0.42f
-    );
+        0.38f,0.16f,0.42f);
 
-    addBox(
-        x+0.95f*s,y+1.35f*s,z-0.48f*s,
+    addBox(x+0.95f*s,y+1.35f*s,z-0.48f*s,
         0.15f*s,0.15f*s,0.35f*s,
-        0.16f,0.18f,0.22f
-    );
+        0.16f,0.18f,0.22f);
 
-    /* Side support arms */
-
-    addBeam(
-        x-0.55f*s,y+1.20f*s,z,
+    addBeam(x-0.55f*s,y+1.20f*s,z,
         x-0.85f*s,y+1.25f*s,z,
-        0.14f*s,
-        0.30f,0.32f,0.38f
-    );
+        0.14f*s,0.30f,0.32f,0.38f);
 
-    addBeam(
-        x+0.55f*s,y+1.20f*s,z,
+    addBeam(x+0.55f*s,y+1.20f*s,z,
         x+0.85f*s,y+1.25f*s,z,
-        0.14f*s,
-        0.30f,0.32f,0.38f
-    );
+        0.14f*s,0.30f,0.32f,0.38f);
 
-    /* Sensor */
-
-    addBox(
-        x,y+1.75f*s,z-0.15f*s,
+    addBox(x,y+1.75f*s,z-0.15f*s,
         0.20f*s,0.15f*s,0.20f*s,
-        0.10f,0.90f,1.0f
-    );
+        0.10f,0.90f,1.0f);
 
-    /* Hover engine housings */
-
-    addBox(
-        x-0.55f*s,y+0.60f*s,z+0.30f*s,
+    addBox(x-0.55f*s,y+0.60f*s,z+0.30f*s,
         0.25f*s,0.16f*s,0.30f*s,
-        0.12f,0.15f,0.20f
-    );
+        0.12f,0.15f,0.20f);
 
-    addBox(
-        x+0.55f*s,y+0.60f*s,z+0.30f*s,
+    addBox(x+0.55f*s,y+0.60f*s,z+0.30f*s,
         0.25f*s,0.16f*s,0.30f*s,
-        0.12f,0.15f,0.20f
-    );
+        0.12f,0.15f,0.20f);
 }
 
 /* =========================================
@@ -669,52 +495,27 @@ static void buildRavager(float x,float y,float z,float s)
 
 static void buildTitan(float x,float y,float z,float s)
 {
-    float r=0.75f;
-    float g=0.62f;
-    float b=0.12f;
-
-    /* Massive central chassis */
-
-    addBox(
-        x,y+1.15f*s,z,
+    addBox(x,y+1.15f*s,z,
         1.05f*s,0.50f*s,1.00f*s,
-        r,g,b
-    );
+        0.75f,0.62f,0.12f);
 
-    /* Front reinforced plate */
-
-    addBox(
-        x,y+1.15f*s,z-0.95f*s,
+    addBox(x,y+1.15f*s,z-0.95f*s,
         0.85f*s,0.38f*s,0.20f*s,
-        0.45f,0.38f,0.10f
-    );
+        0.45f,0.38f,0.10f);
 
-    /* Upper armour */
-
-    addBox(
-        x,y+1.65f*s,z+0.05f*s,
+    addBox(x,y+1.65f*s,z+0.05f*s,
         0.75f*s,0.18f*s,0.75f*s,
-        0.55f,0.46f,0.10f
-    );
+        0.55f,0.46f,0.10f);
 
-    /* Heavy side armour */
-
-    addBox(
-        x-1.05f*s,y+1.10f*s,z,
+    addBox(x-1.05f*s,y+1.10f*s,z,
         0.18f*s,0.45f*s,0.70f*s,
-        0.45f,0.38f,0.12f
-    );
+        0.45f,0.38f,0.12f);
 
-    addBox(
-        x+1.05f*s,y+1.10f*s,z,
+    addBox(x+1.05f*s,y+1.10f*s,z,
         0.18f*s,0.45f*s,0.70f*s,
-        0.45f,0.38f,0.12f
-    );
+        0.45f,0.38f,0.12f);
 
-    /* Four support legs */
-
-    for (int i=0;i<4;i++) {
-
+    for (int i=0; i<4; i++) {
         float side=(i%2==0)?-1.0f:1.0f;
         float front=(i<2)?-1.0f:1.0f;
 
@@ -727,80 +528,50 @@ static void buildTitan(float x,float y,float z,float s)
         float footX=x+side*1.20f*s;
         float footZ=z+front*1.05f*s;
 
-        addBox(
-            hipX,y+0.95f*s,hipZ,
+        addBox(hipX,y+0.95f*s,hipZ,
             0.28f*s,0.28f*s,0.28f*s,
-            0.20f,0.22f,0.24f
-        );
+            0.20f,0.22f,0.24f);
 
-        addBeam(
-            hipX,y+0.90f*s,hipZ,
+        addBeam(hipX,y+0.90f*s,hipZ,
             kneeX,y+0.48f*s,kneeZ,
-            0.23f*s,
-            0.38f,0.40f,0.43f
-        );
+            0.23f*s,0.38f,0.40f,0.43f);
 
-        addBox(
-            kneeX,y+0.48f*s,kneeZ,
+        addBox(kneeX,y+0.48f*s,kneeZ,
             0.27f*s,0.25f*s,0.27f*s,
-            0.18f,0.20f,0.23f
-        );
+            0.18f,0.20f,0.23f);
 
-        addBeam(
-            kneeX,y+0.48f*s,kneeZ,
+        addBeam(kneeX,y+0.48f*s,kneeZ,
             footX,y+0.12f*s,footZ,
-            0.18f*s,
-            0.42f,0.45f,0.48f
-        );
+            0.18f*s,0.42f,0.45f,0.48f);
 
-        addBox(
-            footX,y+0.10f*s,footZ,
+        addBox(footX,y+0.10f*s,footZ,
             0.35f*s,0.13f*s,0.35f*s,
-            0.16f,0.18f,0.21f
-        );
+            0.16f,0.18f,0.21f);
     }
 
-    /* Twin siege cannons */
-
-    addBox(
-        x-0.52f*s,y+1.75f*s,z-0.65f*s,
+    addBox(x-0.52f*s,y+1.75f*s,z-0.65f*s,
         0.20f*s,0.20f*s,0.65f*s,
-        0.18f,0.20f,0.23f
-    );
+        0.18f,0.20f,0.23f);
 
-    addBox(
-        x-0.52f*s,y+1.75f*s,z-1.25f*s,
+    addBox(x-0.52f*s,y+1.75f*s,z-1.25f*s,
         0.25f*s,0.22f*s,0.18f*s,
-        0.10f,0.12f,0.15f
-    );
+        0.10f,0.12f,0.15f);
 
-    addBox(
-        x+0.52f*s,y+1.75f*s,z-0.65f*s,
+    addBox(x+0.52f*s,y+1.75f*s,z-0.65f*s,
         0.20f*s,0.20f*s,0.65f*s,
-        0.18f,0.20f,0.23f
-    );
+        0.18f,0.20f,0.23f);
 
-    addBox(
-        x+0.52f*s,y+1.75f*s,z-1.25f*s,
+    addBox(x+0.52f*s,y+1.75f*s,z-1.25f*s,
         0.25f*s,0.22f*s,0.18f*s,
-        0.10f,0.12f,0.15f
-    );
+        0.10f,0.12f,0.15f);
 
-    /* Central targeting sensor */
-
-    addBox(
-        x,y+2.00f*s,z-0.20f*s,
+    addBox(x,y+2.00f*s,z-0.20f*s,
         0.20f*s,0.15f*s,0.20f*s,
-        0.95f,0.15f,0.10f
-    );
+        0.95f,0.15f,0.10f);
 
-    /* Rear engine block */
-
-    addBox(
-        x,y+1.20f*s,z+0.95f*s,
+    addBox(x,y+1.20f*s,z+0.95f*s,
         0.65f*s,0.28f*s,0.22f*s,
-        0.16f,0.18f,0.21f
-    );
+        0.16f,0.18f,0.21f);
 }
 
 /* =========================================
@@ -809,7 +580,8 @@ static void buildTitan(float x,float y,float z,float s)
 
 static void buildMech(const MechModel *mech)
 {
-    vertexCount=0;
+    activeVertices = mechVertices;
+    vertexCount = 0;
 
     float x=mech->x;
     float y=mech->y;
@@ -820,7 +592,6 @@ static void buildMech(const MechModel *mech)
         s=1.0f;
 
     switch (mech->modelType) {
-
     case 0:
         buildIronclad(x,y,z,s);
         break;
@@ -894,9 +665,22 @@ bool graphicsInit(void)
 {
     topTarget=NULL;
     shaderDvlb=NULL;
+    arenaVertices=NULL;
+    mechVertices=NULL;
+    citro3dReady=false;
 
     if (!C3D_Init(C3D_DEFAULT_CMDBUF_SIZE))
         return false;
+
+    citro3dReady=true;
+
+    arenaVertices=linearAlloc(sizeof(Vertex)*MAX_VERTICES);
+    mechVertices=linearAlloc(sizeof(Vertex)*MAX_VERTICES);
+
+    if (!arenaVertices || !mechVertices) {
+        graphicsExit();
+        return false;
+    }
 
     topTarget=C3D_RenderTargetCreate(
         240,400,
@@ -905,7 +689,7 @@ bool graphicsInit(void)
     );
 
     if (!topTarget) {
-        C3D_Fini();
+        graphicsExit();
         return false;
     }
 
@@ -963,6 +747,8 @@ bool graphicsInit(void)
         0.1f,100.0f,false
     );
 
+    cameraInit(&activeCamera);
+
     return true;
 }
 
@@ -970,9 +756,9 @@ bool graphicsInit(void)
    DRAW VERTICES
    ========================================= */
 
-static void drawVertices(void)
+static void drawVertices(Vertex *buffer,int count)
 {
-    if (vertexCount<=0)
+    if (!buffer || count<=0)
         return;
 
     C3D_BufInfo bufferInfo;
@@ -982,7 +768,7 @@ static void drawVertices(void)
 
     BufInfo_Add(
         &bufferInfo,
-        vertices,
+        buffer,
         sizeof(Vertex),
         2,
         0x10
@@ -1059,7 +845,7 @@ static void drawVertices(void)
     C3D_DrawArrays(
         GPU_TRIANGLES,
         0,
-        vertexCount
+        count
     );
 }
 
@@ -1069,20 +855,26 @@ static void drawVertices(void)
 
 void graphicsDrawArena(const Arena3D *arena)
 {
-    if (!arena)
+    if (!arena || !arenaVertices)
         return;
 
     buildArena(arena);
-    drawVertices();
+
+    int count=vertexCount;
+
+    drawVertices(arenaVertices,count);
 }
 
 void graphicsDrawMech(const MechModel *mech)
 {
-    if (!mech)
+    if (!mech || !mechVertices)
         return;
 
     buildMech(mech);
-    drawVertices();
+
+    int count=vertexCount;
+
+    drawVertices(mechVertices,count);
 }
 
 /* =========================================
@@ -1091,6 +883,9 @@ void graphicsDrawMech(const MechModel *mech)
 
 void graphicsBeginFrame(void)
 {
+    if (!topTarget)
+        return;
+
     C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
 
     C3D_RenderTargetClear(
@@ -1125,5 +920,20 @@ void graphicsExit(void)
         topTarget=NULL;
     }
 
-    C3D_Fini();
+    if (arenaVertices) {
+        linearFree(arenaVertices);
+        arenaVertices=NULL;
+    }
+
+    if (mechVertices) {
+        linearFree(mechVertices);
+        mechVertices=NULL;
+    }
+
+    activeVertices=NULL;
+
+    if (citro3dReady) {
+        C3D_Fini();
+        citro3dReady=false;
+    }
 }
